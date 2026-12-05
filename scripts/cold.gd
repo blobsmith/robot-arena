@@ -180,7 +180,19 @@ func cold_dps() -> float:
 # ---------------- déroulement
 func _process(dt0: float) -> void:
 	var dt := dt0 * speed
-	t += dt
+	if Settings.has_night():
+		t += dt
+	else:
+		# Facile / Normal : pas de nuit (ni froid, ni météorites) — l horloge s arrête avant le coucher du soleil.
+		# Si on passe en Facile / Normal pendant la nuit, le jour revient tout de suite.
+		var day_end := floorf(t / PERIOD) * PERIOD + SUNSET[0] - 5.0
+		if t > day_end + 5.0:
+			t = (floorf(t / PERIOD) + 1.0) * PERIOD
+			announce.emit("Le jour se lève !")
+			for hd in sleeping: _light_heater(hd, t + float(hd.dur))
+			sleeping.clear()
+		else:
+			t = minf(t + dt, maxf(t, day_end))
 	# coucher de soleil, nuit, puis lever du jour ; le cycle recommence
 	var cyc := int(t / PERIOD)
 	var prev := ph
@@ -210,6 +222,7 @@ func _process(dt0: float) -> void:
 	# chauffages et cratères qui s'éteignent
 	for i in range(refuges.size() - 1, -1, -1):
 		var rf: Dictionary = refuges[i]
+		if rf.name != "" and not Settings.has_night(): rf.end = maxf(rf.end, t + 30.0)   # sans nuit, les chauffages ne s arrêtent pas
 		var left: float = rf.end - t
 		var k := clampf(left / 25.0, 0.0, 1.0)
 		(rf.light as OmniLight3D).light_energy = 3.0 * k

@@ -37,6 +37,10 @@ const CFG := "user://settings.cfg"
 func diff(table: Array) -> float:
 	return float(table[clampi(difficulty, 0, 2)])
 
+# la nuit glaciale (froid + météorites) n existe qu en Difficile
+func has_night() -> bool:
+	return difficulty >= 2
+
 func diff_name() -> String:
 	return DIFF_NAMES[clampi(difficulty, 0, 2)]
 

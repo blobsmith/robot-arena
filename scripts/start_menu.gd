@@ -9,9 +9,9 @@ extends Control
 signal started
 
 const INFO := [
-	"Dégâts reçus ÷2 · robots lents et peu précis",
-	"Dégâts normaux · robots normaux",
-	"Dégâts ×1,4 · robots rapides et précis",
+	"Dégâts reçus ÷2 · robots lents et peu précis · toujours le jour",
+	"Dégâts normaux · robots normaux · toujours le jour",
+	"Dégâts ×1,4 · robots précis · nuit glaciale et météorites",
 ]
 const COLS := [Color("4fd14f"), Color("ffd23f"), Color("ff5a3c")]
 const ORANGE := Color("e2692a")
