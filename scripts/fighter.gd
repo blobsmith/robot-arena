@@ -11,7 +11,7 @@ const H_STAND := 1.85
 const H_CROUCH := 1.3
 const UPPER := ["Spine1", "Spine2", "Neck", "Head", "Shoulder", "Arm", "Hand"]   # bones du haut du corps
 
-@export var perso_path := "res://assets/persos/soldat.fbx"
+@export var perso_path := "res://assets/persos/robot/robot.fbx"
 @export var height := 1.85        # taille voulue du perso (mesurée sur sa pose d attente)
 var fname := "?"
 var yaw := 0.0

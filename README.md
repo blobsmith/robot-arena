@@ -30,6 +30,5 @@ Attention aux drones, aux tourelles et aux autres robots !
 - `scripts/` : tout le code du jeu (GDScript)
 - `shaders/` : shaders (sol martien, ciel, bouclier…)
 - `assets/` : modèles 3D, animations, armes
-- `tools/` : petits scripts d'inspection des modèles
 
 Les modèles 3D et les animations viennent de sites tiers (Mixamo, etc.) et gardent leur propre licence.

@@ -64,7 +64,6 @@ func _ready() -> void:
 		player.building = true
 		player.auto_build = args["build"]
 	if args.has("house"): _test_house()
-	if args.has("probe"): add_child(load("res://tools/probe.gd").new())
 	if args.has("drop"):
 		player.position = Vector3(10, float(args["drop"]), 10)
 	player.auto_aim = args.has("aim")
