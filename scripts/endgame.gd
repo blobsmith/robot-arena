@@ -1,0 +1,919 @@
+class_name Endgame
+extends Node3D
+# Fin de la partie :
+#   1. le code du coffre s'affiche sur l'écran de bord du rover (Cratère Rouge)
+#   2. on le saisit à la console du bunker (près de la Mine de Fer) : la grille du coffre s'ouvre
+#   3. on prend la boîte (portée sur le dos, elle tombe si on est détruit) ; le code de lancement est écrit dessus
+#   4. à la console de la fusée (Pas de Tir) on saisit ce code : la soute s'ouvre
+#   5. on dépose la boîte : décollage (vu du sol, puis de loin, puis depuis la pointe de la fusée)
+
+const BUNKER := Vector2(-60, 160)
+const ROVER_T := Vector2(14, -129)     # écran de bord à côté du rover
+
+var mars: Mars
+var player: Player
+var cold: Cold
+var hud_layer: CanvasLayer
+var help_label: Control
+
+var code_a := ""     # coffre
+var code_b := ""     # lancement
+var knows_a := false
+var vault_open := false
+var took := false
+var hatch_open := false
+var done := false
+var carrier: Fighter = null
+var dropped := false
+
+var prompt := ""     # action proposée au joueur (□ / R), affichée par le HUD
+var _use := ""
+var _pad_kind := ""
+
+var bunker: Node3D
+var grille: Node3D
+var box: Node3D
+var beacon: MeshInstance3D
+var vault_pt: Vector3
+var rover_pt: Vector3
+var rocket: Node3D
+var rocket_base: Vector3
+var console_pt: Vector3
+var soute_pt: Vector3
+var lid: Node3D
+var keypad: Keypad
+var _mats := {}
+var _box_t := 0.0
+var vault_holo: Dictionary
+var rocket_holo: Dictionary
+
+func _init(m: Mars, p: Player) -> void:
+	mars = m
+	player = p
+
+func _ready() -> void:
+	add_to_group("endgame")
+	code_a = "%04d" % randi_range(1000, 9999)
+	code_b = "%04d" % randi_range(1000, 9999)
+	_build_rocket()
+	_build_launch_console()
+	_build_bunker()
+	_build_rover_screen()
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	keypad = Keypad.new()
+	keypad.submitted.connect(_on_code)
+	keypad.closed.connect(_on_pad_closed)
+	layer.add_child(keypad)
+	_ov = _Overlay.new()
+	_ov.eg = self
+	layer.add_child(_ov)
+
+# ================= outils
+func _m(key: String, c: Color, emit := 0.0, metal := 0.2, rough := 0.6) -> StandardMaterial3D:
+	if _mats.has(key): return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = metal
+	m.roughness = rough
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emit
+	_mats[key] = m
+	return m
+
+func _bx(s: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = s
+	return b
+
+func _cy(r: float, h: float, r2 := -1.0, seg := 24) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r if r2 < 0.0 else r2
+	c.height = h
+	c.radial_segments = seg
+	return c
+
+# pièce posée dans parent (coordonnées locales), avec collision en boîte si col
+func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO, col := true) -> Node3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	if not col:
+		mi.position = pos
+		mi.rotation = rot
+		parent.add_child(mi)
+		return mi
+	var b := StaticBody3D.new()
+	b.position = pos
+	b.rotation = rot
+	b.add_child(mi)
+	var cs := CollisionShape3D.new()
+	cs.shape = mesh.create_convex_shape(true, true)
+	b.add_child(cs)
+	parent.add_child(b)
+	return b
+
+func _label(parent: Node3D, txt: String, pos: Vector3, px := 48, col := Color.WHITE) -> Label3D:
+	var l := Label3D.new()
+	l.text = txt
+	l.font_size = px
+	l.pixel_size = 0.004
+	l.modulate = col
+	l.outline_size = 8
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+func _clear_rocks(p: Vector3, r: float) -> void:
+	for n in get_tree().get_nodes_in_group("rocks"):
+		if (n as Node3D).global_position.distance_to(p) < r: n.queue_free()
+
+# ================= fusée (déplaçable pour le décollage)
+func _build_rocket() -> void:
+	var c := Mars.PAD
+	rocket_base = Vector3(c.x, mars.pad_y + 5.3, c.y)
+	rocket = Node3D.new()
+	add_child(rocket)
+	rocket.position = rocket_base
+	var white := _m("white", Color("e6e2d8"), 0.0, 0.1, 0.5)
+	var black := _m("black", Color("1c1d20"), 0.0, 0.3, 0.4)
+	var dark := _m("dark", Color("34373d"), 0.0, 0.6, 0.5)
+	for k in 3:
+		var a := k * TAU / 3
+		_part(rocket, _cy(0.45, 1.6, 0.75, 16), dark, Vector3(cos(a) * 0.9, 0.8, sin(a) * 0.9), Vector3.ZERO, false)
+	_part(rocket, _cy(2.3, 24.0, -1.0, 32), white, Vector3(0, 13.6, 0), Vector3.ZERO, false)
+	for y: float in [5.0, 6.0, 18.0]:
+		_part(rocket, _cy(2.33, 0.7, -1.0, 32), black, Vector3(0, y, 0), Vector3.ZERO, false)
+	_part(rocket, _cy(0.0, 7.0, 2.3, 32), white, Vector3(0, 29.1, 0), Vector3.ZERO, false)
+	_part(rocket, _bx(Vector3(0.9, 0.3, 1.6)), _m("orange", Color("e2692a")), Vector3(0, 22.0, 2.2), Vector3.ZERO, false)
+	for k in 4:
+		var a := k * TAU / 4 + PI / 4
+		_part(rocket, _bx(Vector3(0.2, 4.0, 2.4)), black, Vector3(cos(a) * 2.9, 3.6, sin(a) * 2.9), Vector3(0, -a, 0), false)
+	# collision : un cylindre pour le corps
+	var b := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = 2.35
+	sh.height = 31.0
+	cs.shape = sh
+	cs.position.y = 16.0
+	b.add_child(cs)
+	rocket.add_child(b)
+
+# console de lancement + soute sur la dalle
+func _build_launch_console() -> void:
+	var c := Mars.PAD
+	var g := mars.pad_y + 0.4
+	var root := Node3D.new()
+	add_child(root)
+	root.position = Vector3(c.x - 6.0, g, c.y + 6.5)
+	rocket_holo = _console(root, Vector3.ZERO, "CONSOLE DE LANCEMENT")
+	console_pt = root.to_global(Vector3(0, 1, 1.2))
+	# soute : caisson avec un couvercle qui s ouvre
+	var s := Node3D.new()
+	add_child(s)
+	s.position = Vector3(c.x - 3.0, g, c.y + 6.5)
+	_part(s, _bx(Vector3(1.4, 1.0, 1.4)), _m("dark", Color("34373d"), 0.0, 0.6, 0.5), Vector3(0, 0.5, 0))
+	_part(s, _bx(Vector3(1.0, 0.05, 1.0)), _m("hole", Color("0c0c0e")), Vector3(0, 1.01, 0), Vector3.ZERO, false)
+	lid = Node3D.new()
+	lid.position = Vector3(0, 1.05, -0.7)
+	s.add_child(lid)
+	_part(lid, _bx(Vector3(1.35, 0.08, 1.35)), _m("orange", Color("e2692a")), Vector3(0, 0, 0.68), Vector3.ZERO, false)
+	_label(s, "SOUTE", Vector3(0, 1.5, 0), 40, Color(1, 0.8, 0.5))
+	soute_pt = s.to_global(Vector3(0, 1, 0))
+
+# console futuriste : colonne effilée cerclée de lumière, pupitre incliné à touches lumineuses,
+# écran holographique flottant (cadre, balayage, scintillement) et anneau qui tourne au-dessus. Face à +Z.
+var _holos: Array = []
+
+func _console(root: Node3D, p: Vector3, txt: String) -> Dictionary:
+	var hull := _m("holohull", Color("1d2128"), 0.0, 0.9, 0.25)
+	var cyan := Color(0.25, 0.85, 1.0)
+	var glow := _m("hologlow", cyan, 4.0)
+	# socle et colonne
+	_part(root, _cy(0.42, 0.12, 0.48, 24), hull, p + Vector3(0, 0.06, 0))
+	_part(root, _cy(0.16, 0.95, 0.26, 16), hull, p + Vector3(0, 0.55, 0))
+	for y: float in [0.14, 0.5, 0.9]:
+		var r := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		var rr := lerpf(0.27, 0.17, (y - 0.1) / 0.85)
+		tm.inner_radius = rr
+		tm.outer_radius = rr + 0.025
+		r.mesh = tm
+		r.material_override = glow
+		r.position = p + Vector3(0, y, 0)
+		root.add_child(r)
+	# pupitre incliné avec touches lumineuses
+	var deck := Node3D.new()
+	deck.position = p + Vector3(0, 1.08, 0.05)
+	deck.rotation.x = 0.45
+	root.add_child(deck)
+	_part(deck, _bx(Vector3(0.9, 0.06, 0.55)), hull, Vector3.ZERO)
+	_part(deck, _bx(Vector3(0.92, 0.02, 0.57)), glow, Vector3(0, -0.035, 0), Vector3.ZERO, false)
+	var keym := _m("holokey", Color(0.5, 0.9, 1.0), 2.2)
+	for i in 12:
+		var kx := (i % 3 - 1) * 0.11 - 0.17
+		var kz := (i / 3 - 1.5) * 0.1
+		_part(deck, _bx(Vector3(0.08, 0.02, 0.07)), keym, Vector3(kx, 0.04, kz), Vector3.ZERO, false)
+	_part(deck, _bx(Vector3(0.26, 0.02, 0.36)), _m("holopad", Color(0.15, 0.45, 0.8), 1.2), Vector3(0.24, 0.04, 0), Vector3.ZERO, false)
+	# faisceau projecteur vers l écran
+	var beam := MeshInstance3D.new()
+	var bm := _cy(0.5, 0.55, 0.04, 16)
+	bm.cap_top = false
+	bm.cap_bottom = false
+	beam.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bmat.albedo_color = Color(cyan, 0.07)
+	beam.material_override = bmat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = p + Vector3(0, 1.42, -0.12)
+	root.add_child(beam)
+	# écran holographique
+	var scr := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.25, 0.72)
+	scr.mesh = qm
+	var hm := ShaderMaterial.new()
+	hm.shader = load("res://shaders/holo.gdshader")
+	scr.material_override = hm
+	scr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scr.position = p + Vector3(0, 2.05, -0.15)
+	scr.rotation.x = -0.12
+	root.add_child(scr)
+	var l := _label(root, txt + "
+— CODE REQUIS —", p + Vector3(0, 2.07, -0.14), 30, Color(0.55, 0.92, 1.0))
+	l.rotation.x = -0.12
+	l.outline_size = 0
+	l.double_sided = true
+	var icon := _label(root, "◈", p + Vector3(0, 2.62, -0.15), 60, cyan)
+	icon.outline_size = 0
+	icon.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# anneau qui tourne au-dessus de l écran
+	var ring := MeshInstance3D.new()
+	var rt := TorusMesh.new()
+	rt.inner_radius = 0.2
+	rt.outer_radius = 0.22
+	ring.mesh = rt
+	ring.material_override = glow
+	ring.position = p + Vector3(0, 2.62, -0.15)
+	root.add_child(ring)
+	var lt := OmniLight3D.new()
+	lt.light_color = cyan
+	lt.light_energy = 1.4
+	lt.omni_range = 4.0
+	lt.position = p + Vector3(0, 1.8, 0.3)
+	root.add_child(lt)
+	var hd := {"mat": hm, "label": l, "ring": ring, "light": lt, "icon": icon, "beam": bmat}
+	_holos.append(hd)
+	return hd
+
+# code accepté : l écran passe au vert
+func _holo_ok(hd: Dictionary, txt: String) -> void:
+	(hd.mat as ShaderMaterial).set_shader_parameter("ok", 1.0)
+	(hd.label as Label3D).text = txt
+	(hd.label as Label3D).modulate = Color(0.55, 1.0, 0.65)
+	(hd.icon as Label3D).modulate = Color(0.4, 1.0, 0.55)
+	(hd.light as OmniLight3D).light_color = Color(0.4, 1.0, 0.55)
+	(hd.beam as StandardMaterial3D).albedo_color = Color(0.4, 1.0, 0.55, 0.07)
+
+func _holo_anim(dt: float) -> void:
+	for hd in _holos:
+		(hd.ring as Node3D).rotation.y += dt * 1.6
+		(hd.ring as Node3D).rotation.x = 0.4 + sin(_box_t * 0.8) * 0.25
+		(hd.light as OmniLight3D).light_energy = 1.3 + 0.25 * sin(_box_t * 9.0)
+
+# ================= bunker et coffre
+func _build_bunker() -> void:
+	var c := BUNKER
+	# sol du bunker au plus haut point du terrain sous lui ; porte du côté le plus haut (petite marche)
+	var hi := -1e9
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			hi = maxf(hi, mars.ground_y(c.x + dx, c.y + dz))
+	var best := 0.0
+	var best_h := -1e9
+	for k in 4:
+		var a := k * PI / 2
+		var q := c + Vector2(sin(a), cos(a)) * 7.0
+		var hh := mars.ground_y(q.x, q.y)
+		if hh > best_h:
+			best_h = hh
+			best = a
+	var fy := hi + 0.15
+	bunker = Node3D.new()
+	add_child(bunker)
+	bunker.position = Vector3(c.x, fy, c.y)
+	bunker.rotation.y = best
+	_clear_rocks(bunker.position, 9.0)
+	var con := _m("concrete", Color("a39a8c"), 0.0, 0.0, 0.9)
+	var dark := _m("dark", Color("34373d"), 0.0, 0.6, 0.5)
+	var yel := _m("yellow", Color("f2c230"), 0.4)
+	_part(bunker, _bx(Vector3(9, 8, 9)), con, Vector3(0, -4.0, 0))
+	_part(bunker, _bx(Vector3(9, 3.6, 0.4)), con, Vector3(0, 1.8, -4.3))
+	for s: float in [-1.0, 1.0]:
+		_part(bunker, _bx(Vector3(0.4, 3.6, 9)), con, Vector3(s * 4.3, 1.8, 0))
+		_part(bunker, _bx(Vector3(3.3, 3.6, 0.4)), con, Vector3(s * 2.85, 1.8, 4.3))
+		_part(bunker, _bx(Vector3(0.15, 3.0, 0.45)), yel, Vector3(s * 1.25, 1.5, 4.3), Vector3.ZERO, false)
+	_part(bunker, _bx(Vector3(2.4, 0.8, 0.4)), con, Vector3(0, 3.2, 4.3))
+	_part(bunker, _bx(Vector3(9.4, 0.4, 9.4)), con, Vector3(0, 3.8, 0))
+	_part(bunker, _bx(Vector3(2.5, 0.12, 0.42)), yel, Vector3(0, 2.75, 4.3), Vector3.ZERO, false)
+	_label(bunker, "BUNKER 7", Vector3(0, 3.35, 4.55), 64, Color(1, 0.85, 0.4))
+	# porte blindée coulissante, devant le mur (glisse vers +X), fermée au début
+	SlideDoor.make(bunker, Vector3(0, 0, 4.64), Vector3(2.5, 2.9, 0.14), 2.55, _m("door_metal", Color("5d6168"), 0.0, 0.7, 0.45), yel)
+	# marche ou rampe vers le sol devant la porte
+	var front := bunker.to_global(Vector3(0, 0, 6.5))
+	var step := fy - mars.ground_y(front.x, front.z)
+	if step > 0.25:
+		var L := maxf(step * 3.0, 1.0)
+		var ang := atan2(step, L)
+		_part(bunker, _bx(Vector3(2.6, 0.3, sqrt(L * L + step * step))), con, Vector3(0, -step / 2 - 0.1, 4.5 + L / 2), Vector3(ang, 0, 0))
+	var l := OmniLight3D.new()
+	l.position = Vector3(0, 3.2, 0)
+	l.light_color = Color("dfeaff")
+	l.light_energy = 1.6
+	l.omni_range = 8.0
+	bunker.add_child(l)
+	_part(bunker, _bx(Vector3(1.6, 0.06, 0.3)), _m("lamp", Color("dfeaff"), 3.0), Vector3(0, 3.57, 0), Vector3.ZERO, false)
+	# borne de recharge des boucliers près de l entrée
+	ShieldStation.place(bunker, Vector3(-3.3, 0, 2.6))
+	# coffre : socle, vitrine, grille qui pivote, voyant
+	_part(bunker, _bx(Vector3(1.6, 0.9, 1.4)), dark, Vector3(0, 0.45, -3.3))
+	for s: float in [-1.0, 1.0]:
+		_part(bunker, _bx(Vector3(0.1, 1.6, 1.4)), dark, Vector3(s * 0.85, 1.7, -3.3))
+	_part(bunker, _bx(Vector3(1.8, 0.12, 1.5)), dark, Vector3(0, 2.55, -3.3))
+	grille = Node3D.new()
+	grille.position = Vector3(-0.8, 0.9, -2.55)
+	bunker.add_child(grille)
+	var gb := StaticBody3D.new()
+	grille.add_child(gb)
+	var gcs := CollisionShape3D.new()
+	var gsh := BoxShape3D.new()
+	gsh.size = Vector3(1.6, 1.6, 0.08)
+	gcs.shape = gsh
+	gcs.position = Vector3(0.8, 0.8, 0)
+	gb.add_child(gcs)
+	var met := _m("metal", Color("8a8d93"), 0.0, 0.8, 0.4)
+	for i in 8:
+		_part(grille, _cy(0.025, 1.6, -1.0, 8), met, Vector3(0.1 + i * 0.2, 0.8, 0), Vector3.ZERO, false)
+	for y: float in [0.03, 1.57]:
+		_part(grille, _bx(Vector3(1.6, 0.06, 0.06)), met, Vector3(0.8, y, 0), Vector3.ZERO, false)
+	box = _make_box()
+	bunker.add_child(box)
+	box.position = Vector3(0, 1.2, -3.3)
+	# console à droite en entrant
+	var cr := Node3D.new()
+	cr.position = Vector3(2.9, 0, -1.6)
+	cr.rotation.y = -PI / 2
+	bunker.add_child(cr)
+	vault_holo = _console(cr, Vector3.ZERO, "COFFRE — BUNKER 7")
+	vault_pt = cr.to_global(Vector3(0, 1, 1.2))
+
+# boîte en verre : cadre métallique, filaments bleus lumineux qui ondulent à l intérieur
+var fil: Node3D
+var box_light: OmniLight3D
+var halo: OmniLight3D
+var _fil_mat: StandardMaterial3D
+
+func _make_box() -> Node3D:
+	var b := Node3D.new()
+	var W := Vector3(0.8, 0.5, 0.5)
+	var frame := _m("boxframe", Color("2b2f36"), 0.0, 0.85, 0.3)
+	# arêtes du cadre
+	for ax in 3:
+		for sa: float in [-1.0, 1.0]:
+			for sb: float in [-1.0, 1.0]:
+				var sz := Vector3(0.035, 0.035, 0.035)
+				sz[ax] = W[ax] + 0.035
+				var p := Vector3.ZERO
+				var o := [(ax + 1) % 3, (ax + 2) % 3]
+				p[o[0]] = sa * W[o[0]] / 2
+				p[o[1]] = sb * W[o[1]] / 2
+				_part(b, _bx(sz), frame, p, Vector3.ZERO, false)
+	# embouts (électrodes) d où partent les filaments
+	for sx: float in [-1.0, 1.0]:
+		_part(b, _bx(Vector3(0.05, W.y * 0.6, W.z * 0.6)), frame, Vector3(sx * (W.x / 2 - 0.03), 0, 0), Vector3.ZERO, false)
+	# filaments
+	_fil_mat = StandardMaterial3D.new()
+	_fil_mat.albedo_color = Color.BLACK
+	_fil_mat.emission_enabled = true
+	_fil_mat.emission = Color(0.2, 0.55, 1.0)
+	_fil_mat.emission_energy_multiplier = 6.0
+	fil = Node3D.new()
+	b.add_child(fil)
+	for k in 7:
+		var ph := k * 0.9
+		var amp := randf_range(0.07, 0.15)
+		var prev := Vector3.ZERO
+		for i in 15:
+			var u := float(i) / 14.0
+			var env := sin(u * PI)
+			var p := Vector3(lerpf(-0.34, 0.34, u), sin(u * TAU * 1.3 + ph) * amp * env, cos(u * TAU * 1.1 + ph * 1.7) * amp * env)
+			if i > 0:
+				var d := p - prev
+				var mi := MeshInstance3D.new()
+				var cm := _cy(0.011, d.length(), -1.0, 6)
+				cm.cap_top = false
+				cm.cap_bottom = false
+				mi.mesh = cm
+				mi.material_override = _fil_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), (p + prev) / 2)
+				fil.add_child(mi)
+			prev = p
+	# verre légèrement bleuté (dessiné après les filaments)
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.65, 0.85, 1.0, 0.16)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.metallic = 0.2
+	gm.roughness = 0.04
+	gm.rim_enabled = true
+	gm.rim = 0.6
+	gm.render_priority = 1
+	var glass := MeshInstance3D.new()
+	glass.mesh = _bx(W)
+	glass.material_override = gm
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.add_child(glass)
+	box_light = OmniLight3D.new()
+	box_light.light_color = Color(0.35, 0.7, 1.0)
+	box_light.light_energy = 1.6
+	box_light.omni_range = 4.0
+	b.add_child(box_light)
+	# code de lancement gravé sur les embouts
+	for sx: float in [-1.0, 1.0]:
+		var l := _label(b, "CODE
+" + code_b, Vector3(sx * (W.x / 2 + 0.005), 0, 0), 22, Color(0.75, 0.92, 1.0))
+		l.rotation.y = sx * PI / 2
+		l.outline_size = 4
+	# halo bleu autour de celui qui porte la boîte
+	halo = OmniLight3D.new()
+	halo.light_color = Color(0.25, 0.55, 1.0)
+	halo.light_energy = 0.0
+	halo.omni_range = 5.0
+	add_child(halo)
+	# colonne de lumière quand la boîte est tombée au sol
+	beacon = MeshInstance3D.new()
+	var cm := _cy(0.5, 120.0, 0.35, 16)
+	cm.cap_top = false
+	cm.cap_bottom = false
+	beacon.mesh = cm
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bm.albedo_color = Color(0.3, 0.65, 1.0, 0.35)
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beacon.material_override = bm
+	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beacon.position.y = 60.0
+	beacon.visible = false
+	b.add_child(beacon)
+	return b
+
+func box_free() -> bool:
+	return carrier == null and not done and (vault_open or dropped)
+
+# un combattant prend la boîte (joueur avec □ / R, robot en passant dessus)
+func take(f: Fighter) -> void:
+	if not box_free(): return
+	carrier = f
+	dropped = false
+	beacon.visible = false
+	var gp := box.global_position
+	box.get_parent().remove_child(box)
+	add_child(box)
+	box.global_position = gp
+	Sfx.at("build", gp, -2.0, 0.8)
+	if f == player:
+		took = true
+		announce("Boîte récupérée ! Code de lancement inscrit dessus : " + code_b)
+	else:
+		announce(f.fname + " a pris la boîte ! Détruis-le pour la récupérer")
+
+# ================= buggy autonome (Cratère Rouge) : il affiche le code du coffre et y emmène le joueur
+var buggy: Buggy
+func _build_rover_screen() -> void:
+	var p := Vector3(ROVER_T.x, mars.ground_y(ROVER_T.x, ROVER_T.y) + 0.3, ROVER_T.y)
+	_clear_rocks(p, 4.0)
+	buggy = Buggy.new()
+	add_child(buggy)
+	buggy.global_position = p
+	buggy.heading = atan2(-ROVER_T.x, -ROVER_T.y - 40.0)   # tourné vers la sortie du cratère
+	buggy.set_code(code_a)
+	# trajet : sortie du cratère, contourne le lac gelé et la Base Arès par l est, puis la mine par l ouest
+	var front := bunker.to_global(Vector3(0, 0, 8.0))
+	for q in [Vector2(20, -96), Vector2(52, -52), Vector2(60, 0), Vector2(42, 60), Vector2(10, 100), Vector2(-40, 128), Vector2(front.x, front.z)]:
+		buggy.route.append(Vector3(q.x, mars.ground_y(q.x, q.y), q.y))
+	rover_pt = p + Vector3.UP
+
+# ================= déroulement
+func announce(s: String) -> void:
+	var hud = hud_layer.get_child(0) if hud_layer else null
+	if hud and hud.has_method("show_event"): hud.show_event(s)
+
+func _process(dt: float) -> void:
+	if cin_t >= 0.0:
+		_cinematic(dt)
+		return
+	var pp := player.global_position
+	if buggy: rover_pt = buggy.global_position + Vector3.UP
+	if not knows_a and player.alive and pp.distance_to(rover_pt) < 5.0:
+		knows_a = true
+		announce("Code du coffre : " + code_a + " — monte dans le buggy (□ / R), il t emmène au Bunker 7")
+		Sfx.ui("beep", -6.0, 1.6)
+	# la boîte suit celui qui la porte (sur le dos) et tombe s il est détruit
+	if carrier:
+		if not carrier.alive or not is_instance_valid(carrier):
+			_drop()
+		else:
+			var f := Vector3(sin(carrier.yaw), 0, cos(carrier.yaw))
+			box.global_position = carrier.global_position + Vector3.UP * carrier.h * 0.6 - f * (carrier.radius * carrier.bulk + 0.3)
+			box.rotation = Vector3(0, carrier.yaw + PI / 2, 0)
+	if dropped: box.rotation.y += dt * 0.8
+	# colonne de lumière bleue au-dessus de la boîte, visible de loin (sauf quand c est toi qui la portes)
+	beacon.visible = carrier != player and not done
+	# filaments qui ondulent, lumière qui palpite, halo bleu sur le porteur
+	_box_t += dt
+	_holo_anim(dt)
+	fil.rotation.x += dt * 0.9
+	_fil_mat.emission_energy_multiplier = 8.0 + 3.0 * sin(_box_t * 7.0) + randf() * 1.5
+	box_light.light_energy = 1.4 + 0.4 * sin(_box_t * 7.0)
+	if carrier:
+		halo.global_position = carrier.global_position + Vector3.UP * carrier.h * 0.6
+		halo.light_energy = 3.0 + 0.8 * sin(_box_t * 4.0)
+	else:
+		halo.light_energy = 0.0
+	# action proposée
+	prompt = ""
+	_use = ""
+	if keypad.visible or not player.alive or player.frozen: return
+	if not vault_open and pp.distance_to(vault_pt) < 2.0:
+		prompt = "saisir le code du coffre"
+		_use = "vault"
+	elif box_free() and pp.distance_to(box.global_position) < 2.6:
+		prompt = "prendre la boîte"
+		_use = "take"
+	elif not hatch_open and pp.distance_to(console_pt) < 2.0:
+		prompt = "saisir le code de lancement"
+		_use = "rocket"
+	elif hatch_open and carrier == player and pp.distance_to(soute_pt) < 2.8:
+		prompt = "mettre la boîte dans la soute"
+		_use = "insert"
+
+# appelé par le joueur (□ / R)
+func use() -> void:
+	match _use:
+		"vault":
+			_pad_kind = "vault"
+			_freeze(true)
+			keypad.open("COFFRE — BUNKER 7")
+		"rocket":
+			_pad_kind = "rocket"
+			_freeze(true)
+			keypad.open("CONSOLE DE LANCEMENT")
+		"take":
+			take(player)
+		"insert":
+			carrier = null
+			box.global_position = soute_pt + Vector3.UP * 0.1
+			box.rotation = Vector3.ZERO
+			Sfx.at("door", soute_pt, 0.0, 0.8)
+			create_tween().tween_property(box, "global_position", soute_pt - Vector3.UP * 0.6, 0.8)
+			create_tween().tween_property(lid, "rotation:x", 0.0, 0.8).set_delay(0.6)
+			done = true
+			get_tree().create_timer(1.6).timeout.connect(start_launch)
+	prompt = ""
+
+func _on_code(c: String) -> void:
+	var ok := c == (code_a if _pad_kind == "vault" else code_b)
+	keypad.result(ok)
+	if not ok: return
+	if _pad_kind == "vault":
+		_holo_ok(vault_holo, "COFFRE — BUNKER 7
+ACCÈS AUTORISÉ")
+		vault_open = true
+		Sfx.at("door", vault_pt, 0.0, 1.0)
+		create_tween().tween_property(grille, "rotation:y", 1.9, 1.2).set_delay(0.5)
+		get_tree().create_timer(0.9).timeout.connect(func() -> void: announce("Coffre ouvert : prends la boîte et apporte-la à la fusée (Pas de Tir)"))
+	else:
+		_holo_ok(rocket_holo, "CONSOLE DE LANCEMENT
+SOUTE OUVERTE")
+		hatch_open = true
+		Sfx.at("door", soute_pt, 0.0, 0.9)
+		create_tween().tween_property(lid, "rotation:x", -1.9, 1.0).set_delay(0.5)
+		get_tree().create_timer(0.9).timeout.connect(func() -> void:
+			announce("Soute ouverte : dépose la boîte !" if carrier == player else "Soute ouverte : il faut maintenant la boîte du bunker"))
+
+func _on_pad_closed() -> void:
+	get_tree().create_timer(0.15).timeout.connect(func() -> void: _freeze(false))
+
+func _freeze(on: bool) -> void:
+	player.frozen = on
+
+func _drop() -> void:
+	var p := carrier.global_position if is_instance_valid(carrier) else box.global_position
+	carrier = null
+	dropped = true
+	box.global_position = Vector3(p.x, mars.ground_y(p.x, p.z) + 0.35, p.z)
+	beacon.visible = true
+	announce("La boîte est tombée ! Va la chercher (colonne bleue)")
+
+# objectifs pour le HUD : [texte, fait]
+func objectives() -> Array:
+	return [
+		["Code du coffre : " + code_a if knows_a else "Trouver le code (buggy, Cratère Rouge)", knows_a],
+		["Ouvrir le coffre (Bunker 7, Mine de Fer)", vault_open],
+		[_box_txt(), carrier == player or (took and carrier == null and not dropped)],
+		["Code à la console de la fusée", hatch_open],
+		["Mettre la boîte dans la soute", done]]
+
+func _box_txt() -> String:
+	if carrier == player: return "Boîte : code de lancement " + code_b
+	if carrier: return "Un robot a la boîte : détruis-le !"
+	if dropped: return "Récupérer la boîte (au sol)"
+	return "Prendre la boîte"
+
+# repères de la carte : [position, couleur, nom, objectif en cours]
+func markers() -> Array:
+	var m := []
+	m.append([rover_pt, Color("ffd23f"), "Buggy", not knows_a])
+	m.append([bunker.global_position, Color("ffd23f"), "Bunker 7", false])
+	if carrier != player and not done:
+		m.append([box.global_position, Color(0.4, 0.75, 1.0), _box_name(), true])
+	m.append([rocket_base, Color("ffd23f"), "Fusée", carrier == player])
+	return m
+
+func _box_name() -> String:
+	if carrier: return "Boîte (robot)"
+	if not vault_open: return "Boîte (coffre)"
+	return "Boîte"
+
+# repères affichés à l écran (HUD) : la boîte, et la prochaine étape : [position, couleur, nom]
+func waypoints() -> Array:
+	var w := []
+	if done or cin_t >= 0.0: return w
+	if carrier != player: w.append([box.global_position, Color(0.4, 0.75, 1.0), _box_name()])
+	var y := Color("ffd23f")
+	if not knows_a and not vault_open: w.append([rover_pt, y, "Code du coffre (buggy)"])
+	elif carrier == player: w.append([soute_pt if hatch_open else console_pt, y, "Soute de la fusée" if hatch_open else "Console de la fusée"])
+	return w
+
+# ================= décollage
+var cin_t := -1.0
+var cam: Camera3D
+var rocket_v := 0.0
+var rocket_h := 0.0
+var flame: Node3D
+var flame_l: OmniLight3D
+var r_snd: AudioStreamPlayer3D
+var _ov: _Overlay
+var _env: Environment
+var _fog0 := 0.0
+var _ignited := false
+var _smoke_t := 0.0
+
+func start_launch() -> void:
+	if cin_t >= 0.0: return
+	cin_t = 0.0
+	player.frozen = true
+	keypad.visible = false
+	if hud_layer: hud_layer.visible = false
+	if help_label: help_label.visible = false
+	# le reste du monde s arrête pendant la cinématique
+	for gname in ["fighters", "drones", "turrets"]:
+		for n in get_tree().get_nodes_in_group(gname):
+			if n != player: n.process_mode = Node.PROCESS_MODE_DISABLED
+	if cold: cold.process_mode = Node.PROCESS_MODE_DISABLED
+	cam = Camera3D.new()
+	cam.far = 4000.0
+	cam.near = 0.2
+	add_child(cam)
+	cam.make_current()
+	_env = get_world_3d().environment
+	if _env: _fog0 = _env.fog_density
+	# plaine tout autour de la carte (vue d en haut), à la hauteur des montagnes du bord, même matière que le sol
+	var gm: Material = null
+	for ch in mars._body.get_children():
+		if ch is MeshInstance3D: gm = (ch as MeshInstance3D).material_override
+	var M := float(Mars.MAP)
+	var E := 3000.0
+	for r: Rect2 in [Rect2(-E, -E, 2 * E, E - M), Rect2(-E, M, 2 * E, E - M), Rect2(-E, -M, E - M, 2 * M), Rect2(M, -M, E - M, 2 * M)]:
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = r.size + Vector2(2, 2)
+		mi.mesh = pm
+		mi.material_override = gm if gm else _m("farground", Color("a8643c"), 0.0, 0.0, 1.0)
+		mi.position = Vector3(r.get_center().x, 26.0, r.get_center().y)
+		add_child(mi)
+	# flamme des moteurs (cônes lumineux) + lumière
+	flame = Node3D.new()
+	rocket.add_child(flame)
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		var cm := _cy(1.5 if k == 0 else 0.8, 14.0 if k == 0 else 8.0, 0.15, 20)
+		cm.cap_top = false
+		cm.cap_bottom = false
+		mi.mesh = cm
+		mi.position.y = -cm.height / 2
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fm.albedo_color = Color(1.0, 0.55, 0.15, 0.55) if k == 0 else Color(1.0, 0.95, 0.75, 0.9)
+		mi.material_override = fm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.add_child(mi)
+	flame.scale = Vector3(1, 0.01, 1)
+	flame.visible = false
+	flame_l = OmniLight3D.new()
+	flame_l.light_color = Color("ffa040")
+	flame_l.omni_range = 60.0
+	flame_l.light_energy = 0.0
+	flame_l.position.y = -4.0
+	rocket.add_child(flame_l)
+	Sfx.ui("alarm", -10.0, 0.8)
+
+func _ignite() -> void:
+	_ignited = true
+	flame.visible = true
+	create_tween().tween_property(flame, "scale", Vector3.ONE, 1.2)
+	create_tween().tween_property(flame_l, "light_energy", 12.0, 1.0)
+	for k in 3:
+		var a := k * TAU / 3
+		var f := Fx.flames(2.6)
+		rocket.add_child(f)
+		f.position = Vector3(cos(a) * 0.9, -0.6, sin(a) * 0.9)
+		f.remove_from_group("fires")
+	r_snd = Sfx.attach("rocket", rocket, 6.0, 40.0)
+	r_snd.max_distance = 4000.0
+	Fx.explosion(rocket_base + Vector3.UP * 0.5, 2.5)
+
+# grosse fumée au pied du pas de tir
+func _smoke(p: Vector3, size: float) -> void:
+	var s := Fx._emitter(Fx._smoke_mat, size, 6, 5.0)
+	s.one_shot = true
+	s.explosiveness = 0.8
+	s.direction = Vector3.UP
+	s.spread = 85.0
+	s.gravity = Vector3(0, 0.8, 0)
+	s.initial_velocity_min = 4.0
+	s.initial_velocity_max = 10.0
+	s.damping_min = 1.5
+	s.damping_max = 2.5
+	s.scale_amount_curve = Fx._curve(0.6, 2.2)
+	s.color_ramp = Fx._ramp([Color(0.85, 0.7, 0.6, 0.0), Color(0.8, 0.68, 0.6, 0.7), Color(0.75, 0.62, 0.52, 0.5), Color(0.8, 0.7, 0.6, 0.0)])
+	add_child(s)
+	s.global_position = p
+	s.emitting = true
+	get_tree().create_timer(5.5).timeout.connect(s.queue_free)
+
+func _cinematic(dt: float) -> void:
+	cin_t += dt
+	var t := cin_t
+	if t >= 3.0 and not _ignited: _ignite()
+	# montée : accélération qui grandit puis plafonne
+	if t >= 5.0:
+		var acc := minf(1.2 + (t - 5.0) * 0.22, 2.6)
+		rocket_v += acc * dt
+		rocket_h += rocket_v * dt
+		rocket.position = rocket_base + Vector3.UP * rocket_h
+	# sortie de l atmosphère : on passe dans l espace, au-dessus de la planète entière
+	if t >= SPACE_AT and not _space: _go_space()
+	if _space:
+		var alt := 110.0 * exp((t - SPACE_AT) * 0.4)
+		rocket.position = SPACE_O + Vector3.UP * (PLANET_R + alt)
+		planet.rotation.y += dt * 0.015
+	if _ignited:
+		flame.scale.y = 1.0 + 0.08 * sin(t * 37.0) + 0.05 * sin(t * 23.0)
+		_smoke_t -= dt
+		if _smoke_t <= 0.0 and rocket_h < 60.0:
+			_smoke_t = 0.12
+			var a := randf() * TAU
+			_smoke(Vector3(rocket_base.x + cos(a) * 4.0, mars.pad_y + 1.0, rocket_base.z + sin(a) * 4.0), randf_range(5.0, 8.0))
+	var top := rocket.global_position + Vector3.UP * 32.0
+	var shake := Vector3.ZERO
+	if _ignited: shake = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * clampf(0.25 - rocket_h * 0.002, 0.03, 0.25) * 0.4
+	if t < 10.0:
+		# 1. vu du sol, près du pas de tir
+		var gp := Vector2(rocket_base.x - 26.0, rocket_base.z + 34.0)
+		cam.fov = 62.0
+		cam.global_position = Vector3(gp.x, mars.ground_y(gp.x, gp.y) + 1.7, gp.y) + shake
+		cam.look_at(rocket.global_position + Vector3.UP * (13.0 + minf(rocket_h, 40.0) * 0.5), Vector3.UP)
+		_set_fog(1.0)
+	elif t < 17.0:
+		# 2. de loin : la fusée monte au-dessus de la plaine
+		var fp := Vector2(rocket_base.x + 150.0, rocket_base.z + 120.0)
+		cam.fov = 40.0
+		cam.global_position = Vector3(fp.x, mars.ground_y(fp.x, fp.y) + 4.0, fp.y)
+		cam.look_at(rocket_base + Vector3.UP * (rocket_h * 0.7 + 12.0), Vector3.UP)
+		_set_fog(0.35)
+	elif _space:
+		# 3. dans l espace (après la traversée de l atmosphère) : la planète rapetisse sous la fusée
+		var side := Vector3(0.6, 0, 0.8)
+		cam.fov = 70.0
+		cam.global_position = top + side * 4.6 - Vector3.UP * 4.0
+		cam.look_at(SPACE_O + side * PLANET_R * 0.35, Vector3(0, 0, -1))
+	_ov.queue_redraw()
+	if t >= 28.0 and Input.is_action_just_pressed("jump"):
+		get_tree().reload_current_scene()
+
+const SPACE_AT := 17.0
+const SPACE_O := Vector3(0, 20000, 0)   # centre de la planète, loin au-dessus de la carte
+const PLANET_R := 400.0
+var _space := false
+var planet: Node3D
+
+func _go_space() -> void:
+	_space = true
+	planet = Node3D.new()
+	planet.position = SPACE_O
+	add_child(planet)
+	var sm := SphereMesh.new()
+	sm.radius = PLANET_R
+	sm.height = PLANET_R * 2.0
+	sm.radial_segments = 160
+	sm.rings = 80
+	var pm := ShaderMaterial.new()
+	pm.shader = load("res://shaders/planet.gdshader")
+	var mi := MeshInstance3D.new()
+	mi.mesh = sm
+	mi.material_override = pm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.rotation = Vector3(1.15, 0, 0.35)   # axe des pôles incliné : on survole l équateur, pas la calotte
+	planet.add_child(mi)
+	var am := SphereMesh.new()
+	am.radius = PLANET_R * 1.015
+	am.height = PLANET_R * 2.03
+	am.radial_segments = 128
+	am.rings = 64
+	var amat := ShaderMaterial.new()
+	amat.shader = load("res://shaders/atmo.gdshader")
+	var ai := MeshInstance3D.new()
+	ai.mesh = am
+	ai.material_override = amat
+	ai.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ai)
+	ai.position = SPACE_O
+	cam.far = 9000.0
+	if _env:
+		_env.fog_enabled = false
+		var sky := Sky.new()
+		var skm := ShaderMaterial.new()
+		skm.shader = load("res://shaders/stars.gdshader")
+		sky.sky_material = skm
+		_env.sky = sky
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_env.ambient_light_color = Color(0.35, 0.3, 0.3)
+		_env.ambient_light_energy = 0.6
+	# les flammes ne laissent pas de traînée entre la carte et l espace
+	for c in rocket.get_children():
+		for p in c.get_children():
+			if p is CPUParticles3D: (p as CPUParticles3D).restart()
+
+func _set_fog(k: float) -> void:
+	if _env: _env.fog_density = _fog0 * k
+
+# texte de la cinématique (bandes noires, compte à rebours, fondu, victoire)
+class _Overlay extends Control:
+	var eg: Endgame
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _process(_dt: float) -> void:
+		size = get_viewport_rect().size
+	func _draw() -> void:
+		if eg == null or eg.cin_t < 0.0: return
+		var S := size
+		var t := eg.cin_t
+		var font := get_theme_default_font()
+		var bar := S.y * 0.1
+		draw_rect(Rect2(0, 0, S.x, bar), Color.BLACK)
+		draw_rect(Rect2(0, S.y - bar, S.x, bar), Color.BLACK)
+		if t < 5.5:
+			var n := maxi(0, 5 - int(t))
+			var txt := "DÉCOLLAGE" if n == 0 else str(n)
+			draw_string_outline(font, Vector2(0, S.y * 0.3), txt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 72, 10, Color.BLACK)
+			draw_string(font, Vector2(0, S.y * 0.3), txt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 72, Color("ffd23f"))
+		# fondus entre les plans et à la fin
+		# traversée de l atmosphère : voile de poussière orangée
+		var haze := clampf(1.0 - absf(t - Endgame.SPACE_AT) / 1.1, 0.0, 1.0)
+		if haze > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(0.86, 0.56, 0.36, smoothstep(0.0, 0.6, haze)))
+		var fade := 0.0
+		for cut: float in [10.0]:
+			fade = maxf(fade, 1.0 - absf(t - cut) / 0.35)
+		fade = maxf(fade, clampf((t - 24.0) / 2.0, 0.0, 1.0))
+		if fade > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(0, 0, 0, clampf(fade, 0.0, 1.0)))
+		if t > 25.5:
+			var a := clampf((t - 25.5) / 1.0, 0.0, 1.0)
+			draw_string(font, Vector2(0, S.y * 0.45), "MISSION ACCOMPLIE", HORIZONTAL_ALIGNMENT_CENTER, S.x, 64, Color(1, 0.82, 0.25, a))
+			draw_string(font, Vector2(0, S.y * 0.45 + 50), "La fusée a quitté Mars avec la boîte", HORIZONTAL_ALIGNMENT_CENTER, S.x, 24, Color(1, 1, 1, a))
+			if t > 28.0:
+				draw_string(font, Vector2(0, S.y * 0.45 + 110), "✕ / Espace : rejouer", HORIZONTAL_ALIGNMENT_CENTER, S.x, 20, Color(1, 1, 1, 0.8))
