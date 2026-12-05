@@ -3,7 +3,7 @@ extends Node3D
 # Fin de la partie :
 #   1. le code du coffre s'affiche sur l'écran de bord du rover (Cratère Rouge)
 #   2. on le saisit à la console du bunker (près de la Mine de Fer) : la grille du coffre s'ouvre
-#   3. on prend la boîte (portée sur le dos, elle tombe si on est détruit) ; le code de lancement est écrit dessus
+#   3. on prend la boîte (elle disparaît, un halo bleu montre qui la porte ; elle tombe si on est détruit) ; le code de lancement est écrit dessus
 #   4. à la console de la fusée (Pas de Tir) on saisit ce code : la soute s'ouvre
 #   5. on dépose la boîte : décollage (vu du sol, puis de loin, puis depuis la pointe de la fusée)
 
@@ -478,6 +478,12 @@ func _make_box() -> Node3D:
 	b.add_child(beacon)
 	return b
 
+# portée, la boîte ne se voit pas : seul le halo bleu autour du porteur montre qu il l a
+# (la colonne de lumière, enfant de la boîte, reste gérée à part)
+func _show_box(v: bool) -> void:
+	for c in box.get_children():
+		if c != beacon: (c as Node3D).visible = v
+
 func box_free() -> bool:
 	return carrier == null and not done and (vault_open or dropped)
 
@@ -491,6 +497,7 @@ func take(f: Fighter) -> void:
 	box.get_parent().remove_child(box)
 	add_child(box)
 	box.global_position = gp
+	_show_box(false)
 	Sfx.at("build", gp, -2.0, 0.8)
 	if f == player:
 		took = true
@@ -529,7 +536,7 @@ func _process(dt: float) -> void:
 		knows_a = true
 		announce("Code du coffre : " + code_a + " — monte dans le buggy (□ / R), il t emmène au Bunker 7")
 		Sfx.ui("beep", -6.0, 1.6)
-	# la boîte suit celui qui la porte (sur le dos) et tombe s il est détruit
+	# la boîte (invisible) suit celui qui la porte et tombe s il est détruit
 	if carrier:
 		if not carrier.alive or not is_instance_valid(carrier):
 			_drop()
@@ -583,6 +590,7 @@ func use() -> void:
 			take(player)
 		"insert":
 			carrier = null
+			_show_box(true)
 			box.global_position = soute_pt + Vector3.UP * 0.1
 			box.rotation = Vector3.ZERO
 			Sfx.at("door", soute_pt, 0.0, 0.8)
@@ -622,6 +630,7 @@ func _drop() -> void:
 	var p := carrier.global_position if is_instance_valid(carrier) else box.global_position
 	carrier = null
 	dropped = true
+	_show_box(true)
 	box.global_position = Vector3(p.x, mars.ground_y(p.x, p.z) + 0.35, p.z)
 	beacon.visible = true
 	announce("La boîte est tombée ! Va la chercher (colonne bleue)")
