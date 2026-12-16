@@ -416,7 +416,7 @@ func _impact(p: Vector3) -> void:
 		var ff := Fx.flames(randf_range(1.2, 1.6))
 		add_child(ff)
 		ff.global_position = fq
-		get_tree().create_timer(CRATER_LIFE / speed).timeout.connect(func() -> void: Fx.extinguish(ff, 3.0))
+		get_tree().create_timer(CRATER_LIFE / speed, false).timeout.connect(func() -> void: Fx.extinguish(ff, 3.0))
 	for k in 7:
 		var a := k * TAU / 7 + randf() * 0.4
 		var rm := MeshInstance3D.new()

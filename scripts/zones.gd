@@ -261,7 +261,7 @@ func _habitat(c: Vector3, yaw: float, len := 10.0) -> void:
 	var lp := hab.to_global(Vector3(0.4, fy + 0.3, -0.8))
 	var kinds := ["smg", "ar", "pump", "sniper", "mg"]
 	var it := Weapons.new_weapon(kinds[randi() % kinds.size()], randi_range(1, 3))
-	get_tree().create_timer(1.5).timeout.connect(func(): Pickup.spawn(self, it, lp))
+	get_tree().create_timer(1.5, false).timeout.connect(func(): Pickup.spawn(self, it, lp))
 
 # pièce rattachée au module (repère local du module)
 func _hab_part(root: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO, col := "convex", scl := Vector3.ONE) -> Node3D:

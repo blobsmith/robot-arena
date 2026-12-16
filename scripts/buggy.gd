@@ -191,7 +191,7 @@ func dismount() -> void:
 	p.seated = false
 	p.seat_floor = 0.0
 	p.face_lock = false
-	get_tree().create_timer(0.4).timeout.connect(func() -> void:
+	get_tree().create_timer(0.4, false).timeout.connect(func() -> void:
 		if is_instance_valid(p) and p.riding != self:
 			p.remove_collision_exception_with(self)
 			remove_collision_exception_with(p))
@@ -350,7 +350,7 @@ func _explode() -> void:
 	if holo: holo.modulate = Color(0.25, 0.3, 0.32)
 	for w in wheels.slice(0, 2): w.position.y -= 0.18     # deux roues affaissées
 	body.rotation.z = 0.1
-	get_tree().create_timer(35.0).timeout.connect(func() -> void:
+	get_tree().create_timer(35.0, false).timeout.connect(func() -> void:
 		if fire:
 			Fx.extinguish(fire, 4.0)
 			fire = null)

@@ -101,5 +101,5 @@ func _explode() -> void:
 	var fire := Fx.flames(0.55)
 	get_parent().add_child(fire)
 	fire.global_position = p
-	get_tree().create_timer(4.0).timeout.connect(func() -> void: Fx.extinguish(fire, 2.5))
+	get_tree().create_timer(4.0, false).timeout.connect(func() -> void: Fx.extinguish(fire, 2.5))
 	queue_free()

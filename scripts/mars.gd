@@ -457,6 +457,7 @@ static func environment(parent: Node) -> Dictionary:
 	sun.light_energy = 1.5
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140
+	sun.add_to_group("soleil")   # réglé par Settings.apply_quality
 	parent.add_child(sun)
 	sun.look_at_from_position(Vector3(70, 42, 30), Vector3.ZERO, Vector3.UP)
 	return {"env": env, "sun": sun, "sky_mat": sky_mat}

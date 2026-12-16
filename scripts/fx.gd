@@ -240,7 +240,7 @@ func dust(p: Vector3) -> void:
 	add_child(s)
 	s.global_position = p + Vector3.UP * 0.2
 	s.emitting = true
-	get_tree().create_timer(1.2).timeout.connect(s.queue_free)
+	get_tree().create_timer(1.2, false).timeout.connect(s.queue_free)
 
 # arrête les particules, laisse la fumée finir, puis supprime
 func extinguish(n: Node3D, wait := 2.5) -> void:
@@ -250,7 +250,7 @@ func extinguish(n: Node3D, wait := 2.5) -> void:
 		if c is CPUParticles3D: (c as CPUParticles3D).emitting = false
 		if c is OmniLight3D: create_tween().tween_property(c, "light_energy", 0.0, 0.6)
 		if c is AudioStreamPlayer3D: create_tween().tween_property(c, "volume_db", -60.0, 1.5)
-	get_tree().create_timer(wait).timeout.connect(func() -> void:
+	get_tree().create_timer(wait, false).timeout.connect(func() -> void:
 		if is_instance_valid(n): n.queue_free())
 
 # boule de feu instantanée + bouffée de fumée + éclair
@@ -301,5 +301,5 @@ func explosion(p: Vector3, size := 1.0) -> void:
 	root.add_child(l)
 	var tw := create_tween()
 	tw.tween_property(l, "light_energy", 0.0, 0.5)
-	get_tree().create_timer(2.5).timeout.connect(root.queue_free)
+	get_tree().create_timer(2.5, false).timeout.connect(root.queue_free)
 	for k in 2: impact(p, Vector3.UP, true)

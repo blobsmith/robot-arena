@@ -145,6 +145,12 @@ func remove_piece(b: BuildPiece) -> void:
 	Fx.debris(b.global_position, COL)
 	b.queue_free()
 
+# nouvelle partie : tout disparaît d un coup, sans débris
+func reset() -> void:
+	for b in pieces.values():
+		if is_instance_valid(b): b.free()
+	pieces.clear()
+
 func clear_owner(tag: String) -> void:
 	for b in pieces.values():
 		if b.owner_tag == tag: remove_piece(b)

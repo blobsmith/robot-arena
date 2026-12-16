@@ -21,6 +21,7 @@ func gy(x: float, z: float) -> float:
 
 func _ready() -> void:
 	process_priority = 100
+	Build.reset()   # constructions de la partie précédente (elles ne sont pas dans la scène)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
@@ -33,6 +34,7 @@ func _ready() -> void:
 		add_child(mars)
 		add_child(Zones.new(mars))
 		if not args.has("nobots"): _make_modules()
+		Settings.apply_quality()
 	player = Player.new()
 	player.position = Vector3(0, 0.2, 0)
 	add_child(player)
@@ -199,24 +201,58 @@ func _open_menu() -> void:
 	layer.add_child(m)
 	get_tree().paused = true
 	# l interface du jeu (HUD, mini-carte, aide) est cachée tant que le menu est ouvert ; on ne réaffiche que ce qui était visible
-	var shown: Array = []
-	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
-		if n != layer and (n as CanvasLayer).visible:
-			(n as CanvasLayer).visible = false
-			shown.append(n)
-	if hud: hud.visible = false
+	var shown := _hide_ui(layer)
 	m.started.connect(func() -> void:
-		get_tree().paused = false
 		player.apply_perso(Settings.perso)
-		for n in shown:
-			if is_instance_valid(n): (n as CanvasLayer).visible = true
-		if hud: hud.visible = true
-		layer.queue_free())
+		_close_menu(layer, shown))
 	if args.has("menu") and args.has("shot"):   # test : capture du menu
 		var t := get_tree().create_timer(float(args.get("secs", "4")), true)
 		t.timeout.connect(func() -> void:
 			get_viewport().get_texture().get_image().save_png(args["shot"])
 			get_tree().quit())
+
+# cache toute l interface sauf le menu ; renvoie ce qu il faudra réafficher
+func _hide_ui(menu: CanvasLayer) -> Array:
+	var shown: Array = []
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if n != menu and (n as CanvasLayer).visible: shown.append(n)
+	if hud and hud.visible: shown.append(hud)
+	for n in shown: n.visible = false
+	return shown
+
+func _close_menu(menu: CanvasLayer, shown: Array) -> void:
+	menu.queue_free()
+	for n in shown:
+		if is_instance_valid(n): n.visible = true
+	# on laisse passer l appui qui a fermé le menu : sinon ✕ ferait sauter le robot et le clic le ferait tirer
+	for i in 30:
+		await get_tree().process_frame
+		if i >= 3 and not Input.is_action_pressed("jump") and not Input.is_action_pressed("fire"): break
+	get_tree().paused = false
+
+# ---------------- menu pause (Options / Échap)
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("pause") and not get_tree().paused:
+		get_viewport().set_input_as_handled()
+		_open_pause()
+
+func _open_pause() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	var mouse := Input.mouse_mode
+	get_tree().paused = true
+	var shown := _hide_ui(layer)
+	var m := PauseMenu.new()
+	layer.add_child(m)
+	m.resumed.connect(func() -> void:
+		Input.mouse_mode = mouse
+		_close_menu(layer, shown))
+	# nouvelle partie : la scène repart de zéro et rouvre le menu de départ
+	m.to_menu.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene())
 
 # point libre loin du joueur (apparition des ennemis)
 var endgame: Endgame = null
@@ -317,7 +353,7 @@ func _spawn_in(f: Fighter, wait: float) -> void:
 
 func _sas_msg(wait: float) -> void:
 	ui.center_msg = "Ouverture du sas…"
-	await get_tree().create_timer(wait).timeout
+	await get_tree().create_timer(wait, false).timeout
 	if ui.center_msg == "Ouverture du sas…": ui.center_msg = ""
 
 # tourelles : x, z (entrées de la base, pas de tir, mine, cratère)
@@ -329,7 +365,7 @@ const STATIONS := [Vector3(36, 0.6, -26), Vector3(-42, 2.2, 118), Vector3(50, -1
 func _on_drone_destroyed(by: Fighter, dr: Drone) -> void:
 	print("FEED ", (by.fname if by else "-"), " -> drone t=", Time.get_ticks_msec() / 1000)
 	ui.add_feed(("Tu as abattu un drone" if by == player else ((by.fname + " a abattu un drone") if by else "Un drone s’est écrasé")))
-	await get_tree().create_timer(30.0).timeout
+	await get_tree().create_timer(30.0, false).timeout
 	if is_instance_valid(dr): dr.revive()
 
 func _feed(by: Fighter, v: Fighter) -> void:
@@ -350,7 +386,7 @@ func _feed(by: Fighter, v: Fighter) -> void:
 
 func _on_bot_died(by: Fighter, b: Bot) -> void:
 	_feed(by, b)
-	await get_tree().create_timer(6.0).timeout
+	await get_tree().create_timer(6.0, false).timeout
 	if not is_instance_valid(b): return
 	b.revive(_far_spot())
 	if modules.size() and not args.has("near"): _spawn_in(b, RESPAWN_WAIT)
@@ -359,7 +395,7 @@ func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
 	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par une tourelle" if player.last_cause == "tourelle" else ""))))
 	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition…"
-	await get_tree().create_timer(3.5).timeout
+	await get_tree().create_timer(3.5, false).timeout
 	ui.center_msg = ""
 	var rp := Vector3(0, gy(0, 0) + 0.5, 0)
 	if cold and cold.refuges.size():
@@ -486,6 +522,9 @@ func _process(_dt: float) -> void:
 		var sk := player.sk
 		var f := func(n: String) -> float: return (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("mixamorig_" + n)).origin).y - player.global_position.y
 		print("POSE f=", frame, " anim=", player.cur, " hips=", snappedf(f.call("Hips"), 0.01), " foot=", snappedf(f.call("LeftFoot"), 0.01), " model_y=", snappedf(player.model.position.y, 0.01), " floor=", player.is_on_floor())
+	if args.has("qualswap") and frame == 300:   # test : changement de graphismes en direct
+		Settings.quality = clampi(int(args["qualswap"]), 0, 2)
+		Settings.apply_quality()
 	if args.has("swap") and frame == 40:   # test : changement de perso en cours de partie (comme après le menu)
 		player.apply_perso(int(args["swap"]))
 	if args.has("buggy") and frame == 30:   # test : à côté du buggy ; --buggy=ride monte dedans, --buggy=fire l abîme, --buggy=boom le détruit
@@ -536,7 +575,7 @@ func _process(_dt: float) -> void:
 	var pads := Input.get_connected_joypads()
 	var pad_txt := "🎮 Manette : " + (Input.get_joy_name(pads[0]) if pads.size() else "aucune (appuie sur un bouton)")
 	hud.text = "ROBOT ARENA — Godot (carte Mars · affrontement contre les robots)\n" + pad_txt + \
-		"\nStick gauche bouger · stick droit caméra · ✕ sauter · L3 courir · R3 s'accroupir\nR2 tirer · L2 viser · R1/L1 changer d'arme · □ recharger / utiliser · △ épée\n○ construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter · ↓ tout effacer · Créer / pavé tactile : carte\nClavier : ZQSD, souris (clique), Espace, Maj, Ctrl, E/A armes, R, F, B construction, X effacer, M carte · Échap libère la souris"
+		"\nStick gauche bouger · stick droit caméra · ✕ sauter · L3 courir · R3 s'accroupir\nR2 tirer · L2 viser · R1/L1 changer d'arme · □ recharger / utiliser · △ épée\n○ construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter · ↓ tout effacer · Créer / pavé tactile : carte\nClavier : ZQSD, souris (clique), Espace, Maj, Ctrl, E/A armes, R, F, B construction, X effacer, M carte · Échap / Options : pause"
 	var shot_now: bool = (frame == int(args.get("frames", "90")) if not args.has("secs") else Time.get_ticks_msec() / 1000.0 >= float(args["secs"]))
 	if args.has("shotlife"): shot_now = player.life_t >= float(args["shotlife"])   # test : temps de jeu du joueur
 	if args.has("shotcin"): shot_now = endgame != null and endgame.cin_t >= float(args["shotcin"])   # test : temps de la cinématique

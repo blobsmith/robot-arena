@@ -11,7 +11,7 @@ var invert := false
 var auto_run := false
 var vibration := true
 
-# ---------------- difficulté (Options / Tab pour changer, gardée d une partie à l autre)
+# ---------------- difficulté (menu de départ ou menu pause, gardée d une partie à l autre)
 const DIFF_NAMES := ["Facile", "Normal", "Difficile"]
 const DMG_TAKEN := [0.5, 1.0, 1.4]       # dégâts reçus par le joueur (robots, drones, tourelles, froid…)
 const BOT_ERR := [1.8, 1.0, 0.7]         # imprécision des robots
@@ -44,9 +44,6 @@ func has_night() -> bool:
 func diff_name() -> String:
 	return DIFF_NAMES[clampi(difficulty, 0, 2)]
 
-func cycle_difficulty() -> void:
-	set_difficulty((difficulty + 1) % 3)
-
 func set_difficulty(d: int) -> void:
 	difficulty = clampi(d, 0, 2)
 	var c := ConfigFile.new()
@@ -61,15 +58,55 @@ func set_perso(i: int) -> void:
 	c.set_value("jeu", "perso", perso)
 	c.save(CFG)
 
+# ---------------- graphismes (menu de départ ou menu pause, gardés sur chaque ordinateur)
+const QUAL_NAMES := ["Bas", "Moyen", "Élevé"]
+const Q_SCALE := [0.67, 0.85, 1.0]       # résolution de la 3D (les textes et le HUD restent nets)
+const Q_SHADOW := [2048, 2048, 4096]     # finesse des ombres du soleil
+const Q_SHADOW_DIST := [70.0, 110.0, 140.0]
+var quality := 2
+
+# premier lancement : Bas sur une puce intégrée, Moyen sur un Mac Apple Silicon, Élevé sur une vraie carte graphique
+func _auto_quality() -> int:
+	if RenderingServer.get_video_adapter_name().begins_with("Apple"): return 1
+	return 0 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU else 2
+
+func set_quality(q: int) -> void:
+	quality = clampi(q, 0, 2)
+	var c := ConfigFile.new()
+	c.load(CFG)
+	c.set_value("jeu", "graphismes", quality)
+	c.save(CFG)
+	apply_quality()
+
+# applique le niveau choisi à la partie en cours
+func apply_quality() -> void:
+	var vp := get_tree().root
+	vp.scaling_3d_scale = Q_SCALE[quality]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	RenderingServer.directional_shadow_atlas_set_size(Q_SHADOW[quality], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if quality == 0 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	var env := vp.world_3d.environment
+	if env:
+		env.ssr_enabled = quality == 2     # reflets
+		env.ssao_enabled = quality >= 1    # ombres douces dans les creux
+	for s in get_tree().get_nodes_in_group("soleil"):
+		var sun := s as DirectionalLight3D
+		sun.directional_shadow_max_distance = Q_SHADOW_DIST[quality]
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+
 func _ready() -> void:
 	var c := ConfigFile.new()
+	quality = _auto_quality()
 	if c.load(CFG) == OK:
 		difficulty = int(c.get_value("jeu", "difficulte", 0))
 		perso = clampi(int(c.get_value("jeu", "perso", 0)), 0, Perso.LIST.size() - 1)
+		quality = clampi(int(c.get_value("jeu", "graphismes", quality)), 0, 2)
 	for a in OS.get_cmdline_user_args():   # test : --diff=0|1|2
 		if a.begins_with("--diff="): difficulty = clampi(int(a.substr(7)), 0, 2)
+		if a.begins_with("--qual="): quality = clampi(int(a.substr(7)), 0, 2)
 		if a.begins_with("--perso="): perso = clampi(int(a.substr(8)), 0, Perso.LIST.size() - 1)
-	_bind("difficulty", [JOY_BUTTON_START], [KEY_TAB])
+	_bind("pause", [JOY_BUTTON_START], [KEY_ESCAPE])
 	_bind("jump", [JOY_BUTTON_A], [KEY_SPACE])
 	_bind("sprint", [JOY_BUTTON_LEFT_STICK], [KEY_SHIFT])
 	_bind("crouch", [JOY_BUTTON_RIGHT_STICK], [KEY_CTRL])

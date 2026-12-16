@@ -597,7 +597,7 @@ func use() -> void:
 			create_tween().tween_property(box, "global_position", soute_pt - Vector3.UP * 0.6, 0.8)
 			create_tween().tween_property(lid, "rotation:x", 0.0, 0.8).set_delay(0.6)
 			done = true
-			get_tree().create_timer(1.6).timeout.connect(start_launch)
+			get_tree().create_timer(1.6, false).timeout.connect(start_launch)
 	prompt = ""
 
 func _on_code(c: String) -> void:
@@ -610,18 +610,18 @@ ACCÈS AUTORISÉ")
 		vault_open = true
 		Sfx.at("door", vault_pt, 0.0, 1.0)
 		create_tween().tween_property(grille, "rotation:y", 1.9, 1.2).set_delay(0.5)
-		get_tree().create_timer(0.9).timeout.connect(func() -> void: announce("Coffre ouvert : prends la boîte et apporte-la à la fusée (Pas de Tir)"))
+		get_tree().create_timer(0.9, false).timeout.connect(func() -> void: announce("Coffre ouvert : prends la boîte et apporte-la à la fusée (Pas de Tir)"))
 	else:
 		_holo_ok(rocket_holo, "CONSOLE DE LANCEMENT
 SOUTE OUVERTE")
 		hatch_open = true
 		Sfx.at("door", soute_pt, 0.0, 0.9)
 		create_tween().tween_property(lid, "rotation:x", -1.9, 1.0).set_delay(0.5)
-		get_tree().create_timer(0.9).timeout.connect(func() -> void:
+		get_tree().create_timer(0.9, false).timeout.connect(func() -> void:
 			announce("Soute ouverte : dépose la boîte !" if carrier == player else "Soute ouverte : il faut maintenant la boîte du bunker"))
 
 func _on_pad_closed() -> void:
-	get_tree().create_timer(0.15).timeout.connect(func() -> void: _freeze(false))
+	get_tree().create_timer(0.15, false).timeout.connect(func() -> void: _freeze(false))
 
 func _freeze(on: bool) -> void:
 	player.frozen = on
@@ -783,7 +783,7 @@ func _smoke(p: Vector3, size: float) -> void:
 	add_child(s)
 	s.global_position = p
 	s.emitting = true
-	get_tree().create_timer(5.5).timeout.connect(s.queue_free)
+	get_tree().create_timer(5.5, false).timeout.connect(s.queue_free)
 
 func _cinematic(dt: float) -> void:
 	cin_t += dt

@@ -2,9 +2,9 @@ class_name StartMenu
 extends Control
 # Menu de départ : titre, choix du perso (aperçu 3D qui tourne), choix de la difficulté, bouton JOUER.
 # Le jeu est en pause derrière.
-# Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = difficulté, ✕ pour jouer.
-# Clavier : ← → / Q D = perso, ↑ ↓ / Z S = difficulté, Entrée ou Espace pour jouer.
-# Souris : flèches ou clic sur l'aperçu = perso suivant, clic sur une difficulté, clic sur JOUER.
+# Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = difficulté, L1 R1 = graphismes, ✕ pour jouer.
+# Clavier : ← → / Q D = perso, ↑ ↓ / Z S = difficulté, G = graphismes, Entrée ou Espace pour jouer.
+# Souris : flèches ou clic sur l'aperçu = perso suivant, clic sur une difficulté ou un niveau de graphismes, clic sur JOUER.
 
 signal started
 
@@ -18,6 +18,8 @@ const ORANGE := Color("e2692a")
 
 var sel := 0          # difficulté
 var psel := 0         # perso
+var qsel := 2         # graphismes
+var _quals: Array[Rect2] = []
 var t := 0.0
 var _rows: Array[Rect2] = []
 var _play := Rect2()
@@ -40,6 +42,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	sel = Settings.difficulty
 	psel = Settings.perso
+	qsel = Settings.quality
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_preview()
 	_show_perso()
@@ -171,6 +174,13 @@ func _perso(d: int) -> void:
 	Sfx.ui("beep", -10.0, 1.0 + psel * 0.1)
 	_show_perso()
 
+# appliqué tout de suite
+func _qual(q: int) -> void:
+	if q == qsel or q < 0 or q > 2: return
+	qsel = q
+	Settings.set_quality(q)
+	Sfx.ui("beep", -10.0, 1.1 + q * 0.15)
+
 func _go() -> void:
 	Settings.set_difficulty(sel)
 	Settings.set_perso(psel)
@@ -184,6 +194,7 @@ func _input(e: InputEvent) -> void:
 			KEY_RIGHT, KEY_D: _perso(1)
 			KEY_UP, KEY_W: _move(-1)
 			KEY_DOWN, KEY_S: _move(1)
+			KEY_G: _qual((qsel + 1) % 3)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _go()
 	elif e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
@@ -191,11 +202,15 @@ func _input(e: InputEvent) -> void:
 			JOY_BUTTON_DPAD_RIGHT: _perso(1)
 			JOY_BUTTON_DPAD_UP: _move(-1)
 			JOY_BUTTON_DPAD_DOWN: _move(1)
+			JOY_BUTTON_LEFT_SHOULDER: _qual(qsel - 1)
+			JOY_BUTTON_RIGHT_SHOULDER: _qual(qsel + 1)
 			JOY_BUTTON_A: _go()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		if _play.has_point(e.position): _go()
 		elif _left.has_point(e.position): _perso(-1)
 		elif _right.has_point(e.position) or _panel.has_point(e.position): _perso(1)
+		for i in _quals.size():
+			if _quals[i].has_point(e.position): _qual(i)
 		for i in _rows.size():
 			if _rows[i].has_point(e.position):
 				if e.double_click: _go()
@@ -247,7 +262,8 @@ func _draw() -> void:
 	var rx := x0 + pw + gap
 	_txt(font, Vector2(rx, top - 10), "DIFFICULTÉ", rw, 18, Color(1, 1, 1, 0.8), 5)
 	var play_h := 64.0
-	var rh := (bottom - top - play_h - 3 * 14.0) / 3.0
+	var qh := 44.0
+	var rh := (bottom - top - play_h - qh - 4 * 14.0) / 3.0
 	_rows.clear()
 	for i in 3:
 		var on := i == sel
@@ -261,10 +277,23 @@ func _draw() -> void:
 		var nm: String = Settings.DIFF_NAMES[i]
 		_txt(font, r.position + Vector2(26, r.size.y * 0.5 - 2), nm.to_upper(), r.size.x - 40, 30, col if on else Color(col, 0.6), 6, HORIZONTAL_ALIGNMENT_LEFT)
 		_txt(font, r.position + Vector2(26, r.size.y * 0.5 + 24), INFO[i], r.size.x - 40, 15, Color(1, 1, 1, 0.85 if on else 0.45), 0, HORIZONTAL_ALIGNMENT_LEFT)
+	# ---- graphismes : trois boutons sur une ligne
+	var qy := bottom - play_h - 14.0 - qh
+	var lw := 130.0
+	_txt(font, Vector2(rx, qy + 28), "GRAPHISMES", lw, 18, Color(1, 1, 1, 0.8), 5, HORIZONTAL_ALIGNMENT_LEFT)
+	var qw := (rw - lw - 2 * 10.0) / 3.0
+	_quals.clear()
+	for i in 3:
+		var on := i == qsel
+		var r := Rect2(rx + lw + i * (qw + 10.0), qy, qw, qh)
+		_quals.append(r)
+		draw_rect(r, Color(ORANGE, 0.35) if on else Color(0.05, 0.05, 0.07, 0.6))
+		draw_rect(r, ORANGE if on else Color(1, 1, 1, 0.25), false, 3.0 if on else 2.0)
+		_txt(font, r.position + Vector2(0, 29), Settings.QUAL_NAMES[i], qw, 19, Color(1, 1, 1, 1.0 if on else 0.55), 4)
 	# ---- bouton JOUER
 	_play = Rect2(rx, bottom - play_h, rw, play_h)
 	var pulse := 0.75 + 0.25 * sin(t * 5.0)
 	draw_rect(_play, ORANGE * Color(1, 1, 1, pulse))
 	draw_rect(_play, Color(1, 0.9, 0.8), false, 3.0)
 	_txt(font, _play.position + Vector2(0, 44), "JOUER", rw, 34, Color.WHITE, 6)
-	_txt(font, Vector2(0, S.y - 26), "◀ ▶ perso   ·   ▲ ▼ difficulté   ·   ✕ / Entrée : jouer   ·   la difficulté se change aussi en jeu avec Options / Tab", S.x, 15, Color(1, 1, 1, 0.7), 4)
+	_txt(font, Vector2(0, S.y - 26), "◀ ▶ perso   ·   ▲ ▼ difficulté   ·   L1 R1 / G : graphismes   ·   ✕ / Entrée : jouer   ·   en jeu : Options / Échap = pause", S.x, 15, Color(1, 1, 1, 0.7), 4)

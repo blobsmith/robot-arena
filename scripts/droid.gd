@@ -232,7 +232,7 @@ func _die() -> void:
 	beacon.visible = false
 	head.rotation = Vector3(0.7, 0.4, 0.3)
 	body.rotation.z = 0.12
-	get_tree().create_timer(30.0).timeout.connect(func() -> void:
+	get_tree().create_timer(30.0, false).timeout.connect(func() -> void:
 		if fire:
 			Fx.extinguish(fire, 3.0)
 			fire = null)

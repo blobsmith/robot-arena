@@ -535,7 +535,7 @@ func _death_blast() -> void:
 	add_child(death_fire)
 	death_fire.position = Vector3(0, 0.4, 0)
 	var fid := death_fire.get_instance_id()   # identifiant (pas le nœud) : il peut être supprimé avant la fin du délai
-	get_tree().create_timer(14.0).timeout.connect(func() -> void:
+	get_tree().create_timer(14.0, false).timeout.connect(func() -> void:
 		if death_fire and is_instance_valid(death_fire) and death_fire.get_instance_id() == fid:
 			Fx.extinguish(death_fire, 3.0)
 			death_fire = null)
@@ -780,7 +780,7 @@ func _drop_mag(p: Vector3) -> void:
 	rb.global_position = p
 	rb.linear_velocity = Vector3(randf_range(-0.5, 0.5), -1.0, randf_range(-0.5, 0.5)) + velocity * 0.5
 	rb.angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
-	get_tree().create_timer(4.0).timeout.connect(rb.queue_free)
+	get_tree().create_timer(4.0, false).timeout.connect(rb.queue_free)
 
 # bras gauche : va au chargeur, le retire, en prend un neuf à la ceinture, l enclenche, revient sur l arme
 func _reload_anim() -> void:

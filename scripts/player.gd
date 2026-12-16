@@ -118,8 +118,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		mouse += e.relative
-	elif e.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 # ---------------- perso choisi (Perso.LIST) : modèle, taille, peinture
 var pdef: Dictionary
@@ -202,10 +200,6 @@ func _physics_process(dt: float) -> void:
 	var S := Settings
 	_shield_regen(dt)
 	charging_t = maxf(0.0, charging_t - dt)
-	if Input.is_action_just_pressed("difficulty"):
-		S.cycle_difficulty()
-		var hud = get_tree().get_first_node_in_group("hud")
-		if hud and hud.has_method("show_event"): hud.show_event("Difficulté : " + S.diff_name())
 	if not alive:
 		velocity = Vector3(0, velocity.y - GRAV * dt, 0)
 		move_and_slide()

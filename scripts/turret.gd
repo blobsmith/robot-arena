@@ -157,7 +157,7 @@ func _die(by: Fighter) -> void:
 	head.add_child(fire)
 	fire.position = Vector3(0.4, 0.9, 0)
 	# le feu baisse au bout de 25 s (il reste une fumée d étincelles)
-	get_tree().create_timer(25.0).timeout.connect(func() -> void:
+	get_tree().create_timer(25.0, false).timeout.connect(func() -> void:
 		if not alive and fire:
 			Fx.extinguish(fire, 3.0)
 			fire = null)
@@ -169,7 +169,7 @@ func _die(by: Fighter) -> void:
 	var fw := -global_basis.z
 	Pickup.spawn(get_parent(), Weapons.new_weapon("minigun", 2), global_position + Vector3(fw.x, 0, fw.z).normalized() * 2.0 + Vector3.UP)
 	destroyed.emit(by)
-	await get_tree().create_timer(60.0).timeout
+	await get_tree().create_timer(60.0, false).timeout
 	_repair()
 
 func _repair() -> void:

@@ -9,6 +9,7 @@ Attention aux drones, aux tourelles et aux autres robots !
 ## Lancer le jeu
 
 - Ouvrir le dossier avec Godot 4.7.2 (`project.godot`), puis F5.
+- Sur un PC sans carte graphique dédiée, choisis **Graphismes : Bas** dans le menu de départ.
 - Ou sous Windows : `jouer.bat` (jeu) / `editeur.bat` (éditeur).
 
 ## Commandes
@@ -23,7 +24,7 @@ Attention aux drones, aux tourelles et aux autres robots !
 | Épée | △ | F |
 | Construction | ○ | B |
 | Carte | Créer / pavé tactile | M |
-| Difficulté | Options | Tab |
+| Pause (difficulté, graphismes, retour au menu) | Options | Échap |
 
 ## Organisation
 

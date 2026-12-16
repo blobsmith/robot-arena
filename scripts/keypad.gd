@@ -40,7 +40,7 @@ func result(ok: bool) -> void:
 		msg = "CODE ACCEPTÉ"
 		msg_col = Color(0.4, 1.0, 0.5)
 		Sfx.ui("beep", -4.0, 1.8)
-		get_tree().create_timer(0.8).timeout.connect(_close)
+		get_tree().create_timer(0.8, false).timeout.connect(_close)
 	else:
 		msg = "CODE FAUX"
 		msg_col = Color(1.0, 0.3, 0.25)

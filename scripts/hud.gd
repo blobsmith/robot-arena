@@ -191,7 +191,7 @@ func _draw() -> void:
 	if stx != "":
 		draw_string_outline(font, Vector2(hx + 308, hy - 4), stx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
 		draw_string(font, Vector2(hx + 308, hy - 4), stx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, stc)
-	var dtx := "Difficulté : " + Settings.diff_name() + "  (Options / Tab)"
+	var dtx := "Difficulté : " + Settings.diff_name() + ""
 	draw_string_outline(font, Vector2(hx + 308, hy + 14), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
 	draw_string(font, Vector2(hx + 308, hy + 14), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.75))
 	# --- jauge des réacteurs (double saut)
