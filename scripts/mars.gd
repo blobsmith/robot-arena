@@ -14,7 +14,7 @@ const CRATERS := [[Vector2(-40, 85), 22.0, 6.0], [Vector2(-150, 20), 14.0, 4.0],
 	[Vector2(130, 130), 12.0, 3.5], [Vector2(-80, -20), 9.0, 2.5], [Vector2(60, 40), 7.0, 2.0], [Vector2(-20, -60), 11.0, 3.0]]
 const DUNES := Vector2(-115, 110)
 # zones nommées : [nom, centre, rayon] (le nom s affiche quand on y entre)
-const ZONES := [["Base Arès", Vector2(0, 0), 46.0], ["Pas de Tir", Vector2(-60, -122), 36.0],
+const ZONES := [["Base Arès", Vector2(0, 0), 46.0], ["Pas de Tir", Vector2(-60, -122), 44.0],
 	["Mine de Fer", Vector2(-10, 140), 38.0], ["Cratère Rouge", Vector2(20, -130), 34.0],
 	["Mer de Dunes", Vector2(-115, 110), 75.0], ["Lac Gelé", Vector2(95, -75), 46.0]]
 # couleurs et lumière de chaque planète (Settings.planet)
@@ -87,7 +87,7 @@ func height(x: float, z: float) -> float:
 	var h := _raw(x, z)
 	# pas de tir : grande zone plate
 	var dp := Vector2(x, z).distance_to(PAD)
-	if dp < 40.0: h = lerpf(h, pad_y, 1.0 - smoothstep(22.0, 38.0, dp))
+	if dp < 50.0: h = lerpf(h, pad_y, 1.0 - smoothstep(38.0, 48.0, dp))
 	# mine : fosse en gradins (4 marches de 1,5 m)
 	var dm := Vector2(x, z).distance_to(MINE)
 	if dm < 40.0:
@@ -141,7 +141,7 @@ func _raw(x: float, z: float) -> float:
 # zones bâties (pas de rochers) : base, pas de tir, mine, fond du cratère rouge
 func in_zone_build(x: float, z: float) -> bool:
 	var p := Vector2(x, z)
-	return p.length() < 48 or p.distance_to(PAD) < 38 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
+	return p.length() < 48 or p.distance_to(PAD) < 48 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
 
 func zone_at(x: float, z: float) -> String:
 	for zn in ZONES:

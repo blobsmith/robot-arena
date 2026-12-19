@@ -14,6 +14,8 @@ const LIST := [
 		"height": 2.55, "h": 2.45, "hc": 1.75, "r": 0.55, "bulk": 1.1, "paint": [0.05, 0.15, 0.42], "own": true},
 	{"id": "r07", "n": "R07", "info": "Armure lourde gris et orange", "model": "res://assets/persos/r07/r07.scn",
 		"height": 2.35, "h": 2.25, "hc": 1.6, "r": 0.48, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
+	{"id": "centurion", "n": "Centurion", "info": "Garde en céramique, lumières ambre", "model": "res://assets/persos/centurion/centurion.scn",
+		"height": 2.45, "h": 2.35, "hc": 1.65, "r": 0.5, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 ]
 
 static func get_def(i: int) -> Dictionary:
@@ -62,12 +64,10 @@ static func tune_own(model: Node3D, kind: String, p: Array) -> void:
 			if src == null: continue
 			var mt := src.duplicate() as StandardMaterial3D
 			var nm := src.resource_name.to_lower()
-			if kind == "r07":   # images projetées (face, dos, profil) + métaux ; la visière brille en orange
-				mt.emission_enabled = nm == "miroir"
-				mt.metallic = 0.35 if nm in ["titane", "acier", "carbone"] else 0.05
-				mt.albedo_color = Color(mt.albedo_color * 1.5, 1.0)   # images déjà ombrées : sans ça il est trop sombre
-				mt.roughness = 0.42 if nm in ["titane", "acier"] else 0.55
+			if kind in ["r07", "centurion"]:   # textures complètes (couleur, relief, matière, lumières) ; la visière brille en orange
+				mt.metallic = minf(mt.metallic, 0.35)   # sinon il reflète surtout le ciel noir
 				if nm == "miroir":
+					mt.emission_enabled = true
 					mt.emission = Color("ff8a2a")
 					mt.emission_energy_multiplier = 0.9
 					mt.metallic = 0.8

@@ -1,4 +1,5 @@
 extends SceneTree
+# Attention : les textures actuelles (couleur, relief, matière) ont été posées APRÈS cette fusion ; la relancer les retire du .scn.
 # Fusionne les pièces d un perso Mixamo en un seul maillage (une surface par matière) :
 # remettre r07.fbx dans assets/persos/r07, importer, puis : godot --headless --path . -s assets/persos/r07/source/fusion.gd
 const SRC := "res://assets/persos/r07/r07.fbx"

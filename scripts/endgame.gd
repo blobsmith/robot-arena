@@ -112,7 +112,7 @@ func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3
 	b.rotation = rot
 	b.add_child(mi)
 	var cs := CollisionShape3D.new()
-	cs.shape = mesh.create_convex_shape(true, true)
+	cs.shape = Zones.solid(mesh)
 	b.add_child(cs)
 	parent.add_child(b)
 	return b
@@ -133,12 +133,13 @@ func _clear_rocks(p: Vector3, r: float) -> void:
 		if (n as Node3D).global_position.distance_to(p) < r: n.queue_free()
 
 # ================= navette Astréon (déplaçable pour le décollage)
-const ROCKET_H := 40.0                                  # hauteur de la navette
-const ENGINES := [Vector3(-3.74, 3.6, 0), Vector3(3.74, 3.6, 0)]   # sortie des deux réacteurs
+const ROCKET_H := 80.0                                  # hauteur de la navette
+const SHIP := ROCKET_H / 40.0                           # le modèle fait 40 m
+const ENGINES := [Vector3(-3.74, 3.6, 0) * SHIP, Vector3(3.74, 3.6, 0) * SHIP]   # sortie des deux réacteurs
 var rocket_body: StaticBody3D
 const LEG_AT := 7.0       # début de la rétraction (secondes de cinématique, après le décollage à 5 s)
 const LEG_TIME := 2.4
-const LEG_COURSE := 4.6   # mètres
+const LEG_COURSE := 4.6   # mètres, à l échelle du modèle
 var legs: Array[MeshInstance3D] = []
 var _legs_in := false
 
@@ -149,12 +150,17 @@ func _build_rocket() -> void:
 	add_child(rocket)
 	rocket.position = rocket_base
 	var ship := (load("res://assets/vehicules/astreon/astreon.scn") as PackedScene).instantiate()
+	(ship as Node3D).scale = Vector3.ONE * SHIP
 	rocket.add_child(ship)
 	# collision au plus juste : on peut marcher entre les pieds, sous les réacteurs
 	rocket_body = StaticBody3D.new()
 	for mi: MeshInstance3D in ship.get_children():
 		var cs := CollisionShape3D.new()
-		cs.shape = mi.mesh.create_trimesh_shape()
+		var faces := mi.mesh.get_faces()
+		for i in faces.size(): faces[i] *= SHIP
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(faces)
+		cs.shape = sh
 		rocket_body.add_child(cs)
 		if mi.has_meta("axe"): legs.append(mi)
 	rocket.add_child(rocket_body)
@@ -173,13 +179,13 @@ func _build_launch_console() -> void:
 	var g := mars.pad_y + 0.4
 	var root := Node3D.new()
 	add_child(root)
-	root.position = Vector3(c.x - 6.0, g, c.y + 8.5)
+	root.position = Vector3(c.x - 6.0, g, c.y + 17.0)
 	rocket_holo = _console(root, Vector3.ZERO, "CONSOLE DE LANCEMENT")
 	console_pt = root.to_global(Vector3(0, 1, 1.2))
 	# soute : caisson avec un couvercle qui s ouvre
 	var s := Node3D.new()
 	add_child(s)
-	s.position = Vector3(c.x - 3.0, g, c.y + 8.5)
+	s.position = Vector3(c.x - 3.0, g, c.y + 17.0)
 	_part(s, _bx(Vector3(1.4, 1.0, 1.4)), _m("dark", Color("34373d"), 0.0, 0.6, 0.5), Vector3(0, 0.5, 0))
 	_part(s, _bx(Vector3(1.0, 0.05, 1.0)), _m("hole", Color("0c0c0e")), Vector3(0, 1.01, 0), Vector3.ZERO, false)
 	lid = Node3D.new()
@@ -328,7 +334,7 @@ func _build_bunker() -> void:
 	_part(bunker, _bx(Vector3(2.4, 0.8, 0.4)), con, Vector3(0, 3.2, 4.3))
 	_part(bunker, _bx(Vector3(9.4, 0.4, 9.4)), con, Vector3(0, 3.8, 0))
 	_part(bunker, _bx(Vector3(2.5, 0.12, 0.42)), yel, Vector3(0, 2.75, 4.3), Vector3.ZERO, false)
-	_label(bunker, "BUNKER 7", Vector3(0, 3.35, 4.55), 64, Color(1, 0.85, 0.4))
+	_label(bunker, "BUNKER 7", Vector3(0, 3.3, 4.56), 120, Color(1, 0.85, 0.4))
 	# porte blindée coulissante, devant le mur (glisse vers +X), fermée au début
 	SlideDoor.make(bunker, Vector3(0, 0, 4.64), Vector3(2.5, 2.9, 0.14), 2.55, _m("door_metal", Color("5d6168"), 0.0, 0.7, 0.45), yel)
 	# marche ou rampe vers le sol devant la porte
@@ -378,6 +384,7 @@ func _build_bunker() -> void:
 	bunker.add_child(cr)
 	vault_holo = _console(cr, Vector3.ZERO, "COFFRE — BUNKER 7")
 	vault_pt = cr.to_global(Vector3(0, 1, 1.2))
+	BuildingSkin.dress("bunker7", bunker)
 
 # boîte en verre : cadre métallique, filaments bleus lumineux qui ondulent à l intérieur
 var fil: Node3D
@@ -722,7 +729,7 @@ func start_launch() -> void:
 	for j in 4:
 		var k := j % 2
 		var mi := MeshInstance3D.new()
-		var cm := _cy(1.5 if k == 0 else 0.8, 14.0 if k == 0 else 8.0, 0.15, 20)
+		var cm := _cy((1.5 if k == 0 else 0.8) * SHIP, (14.0 if k == 0 else 8.0) * SHIP, 0.15 * SHIP, 20)
 		cm.cap_top = false
 		cm.cap_bottom = false
 		mi.mesh = cm
@@ -740,7 +747,7 @@ func start_launch() -> void:
 	flame.visible = false
 	flame_l = OmniLight3D.new()
 	flame_l.light_color = Color("ffa040")
-	flame_l.omni_range = 60.0
+	flame_l.omni_range = 100.0
 	flame_l.light_energy = 0.0
 	flame_l.position.y = 0.5
 	rocket.add_child(flame_l)
@@ -752,13 +759,13 @@ func _ignite() -> void:
 	create_tween().tween_property(flame, "scale", Vector3.ONE, 1.2)
 	create_tween().tween_property(flame_l, "light_energy", 12.0, 1.0)
 	for en: Vector3 in ENGINES:
-		var f := Fx.flames(2.6)
+		var f := Fx.flames(2.6 * SHIP)
 		rocket.add_child(f)
-		f.position = en + Vector3.DOWN * 0.6
+		f.position = en + Vector3.DOWN * 0.6 * SHIP
 		f.remove_from_group("fires")
 	r_snd = Sfx.attach("rocket", rocket, 6.0, 40.0)
 	r_snd.max_distance = 4000.0
-	Fx.explosion(rocket_base + Vector3.UP * 0.5, 2.5)
+	Fx.explosion(rocket_base + Vector3.UP * 0.5, 2.5 * SHIP)
 
 # grosse fumée au pied du pas de tir
 func _smoke(p: Vector3, size: float) -> void:
@@ -799,33 +806,33 @@ func _cinematic(dt: float) -> void:
 	if _ignited:
 		flame.scale.y = 1.0 + 0.08 * sin(t * 37.0) + 0.05 * sin(t * 23.0)
 		_smoke_t -= dt
-		if _smoke_t <= 0.0 and rocket_h < 60.0:
+		if _smoke_t <= 0.0 and rocket_h < 60.0 * SHIP:
 			_smoke_t = 0.12
 			var a := randf() * TAU
-			_smoke(Vector3(rocket_base.x + cos(a) * 4.0, mars.pad_y + 1.0, rocket_base.z + sin(a) * 4.0), randf_range(5.0, 8.0))
+			_smoke(Vector3(rocket_base.x + cos(a) * 4.0 * SHIP, mars.pad_y + 1.0, rocket_base.z + sin(a) * 4.0 * SHIP), randf_range(5.0, 8.0) * 1.6)
 	var top := rocket.global_position + Vector3.UP * ROCKET_H
 	var shake := Vector3.ZERO
 	if _ignited: shake = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * clampf(0.25 - rocket_h * 0.002, 0.03, 0.25) * 0.4
 	if t < 10.0:
 		# 1. vu du sol, près du pas de tir
-		var gp := Vector2(rocket_base.x - 26.0, rocket_base.z + 34.0)
+		var gp := Vector2(rocket_base.x - 18.0, rocket_base.z + 78.0)
 		cam.fov = 66.0
 		cam.global_position = Vector3(gp.x, mars.ground_y(gp.x, gp.y) + 1.7, gp.y) + shake
-		cam.look_at(rocket.global_position + Vector3.UP * (16.0 + minf(rocket_h, 40.0) * 0.4), Vector3.UP)
+		cam.look_at(rocket.global_position + Vector3.UP * (16.0 * SHIP + minf(rocket_h, 40.0 * SHIP) * 0.4), Vector3.UP)
 		_set_fog(1.0)
 	elif t < 17.0:
 		# 2. de loin : la fusée monte au-dessus de la plaine
 		var fp := Vector2(rocket_base.x + 150.0, rocket_base.z + 120.0)
 		cam.fov = 40.0
 		cam.global_position = Vector3(fp.x, mars.ground_y(fp.x, fp.y) + 4.0, fp.y)
-		cam.look_at(rocket_base + Vector3.UP * (rocket_h * 0.7 + 12.0), Vector3.UP)
+		cam.look_at(rocket_base + Vector3.UP * (rocket_h * 0.7 + 12.0 * SHIP), Vector3.UP)
 		_set_fog(0.35)
 	elif _space:
 		# 3. dans l espace (après la traversée de l atmosphère) : la planète rapetisse sous la fusée
 		var side := Vector3(0.6, 0, 0.8)
 		cam.fov = 75.0
 		# vue plongeante : la navette entière, et la planète en dessous
-		cam.global_position = top + side * 28.0 + Vector3.UP * 20.0
+		cam.global_position = top + (side * 28.0 + Vector3.UP * 20.0) * SHIP
 		cam.look_at(cam.global_position - side * cos(deg_to_rad(66.0)) + Vector3.DOWN * sin(deg_to_rad(66.0)), Vector3.UP)
 	_ov.queue_redraw()
 	if t >= 28.0 and Input.is_action_just_pressed("jump"):
@@ -890,8 +897,8 @@ func _go_space() -> void:
 			p.direction = Vector3.DOWN
 			p.gravity = Vector3.ZERO
 			p.spread = 4.0
-			p.initial_velocity_min = 12.0
-			p.initial_velocity_max = 18.0
+			p.initial_velocity_min = 12.0 * SHIP
+			p.initial_velocity_max = 18.0 * SHIP
 			p.restart()
 
 func _set_fog(k: float) -> void:

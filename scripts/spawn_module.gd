@@ -114,6 +114,7 @@ func build(ground: Callable) -> void:
 		var L := sqrt(9.0 + drop * drop)
 		var ang := atan2(drop, 3.0)
 		_box(body, Vector3(DOOR_W + 0.4, 0.3, L), Vector3(0, -drop / 2 - 0.15, W + T + 1.5), floor_m, Vector3(ang, 0, 0))
+	BuildingSkin.dress("sas_de_depart", self)
 	# dôme
 	dome = SpawnDome.new()
 	dome.position = Vector3(0, 1.0, 0)

@@ -55,7 +55,7 @@ func _ready() -> void:
 	# chauffages de départ (ils s'arrêtent un par un)
 	_add_heater("le chauffage de la Base Arès", Vector3(-8, mars.ground_y(-8, 12), 12), 20.0, 340.0)
 	_add_heater("le chauffage de la Mine de Fer", Vector3(26, mars.ground_y(26, 140), 140), 14.0, 260.0)
-	_add_heater("le chauffage du Pas de Tir", Vector3(-60, mars.pad_y + 0.4, -110), 14.0, 190.0)
+	_add_heater("le chauffage du Pas de Tir", Vector3(-60, mars.pad_y + 0.4, -99), 14.0, 190.0)
 
 # ---------------- textures générées : anneau (alerte / refuge) et cratère (brûlé + fissures de lave)
 func _make_textures() -> void:

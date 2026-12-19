@@ -1,4 +1,5 @@
 extends SceneTree
+# Attention : les textures actuelles (couleur, relief, matière) ont été posées APRÈS cette fusion ; la relancer les retire du .scn.
 # Fusionne les 554 pièces de la navette (une surface par matière), à la taille du jeu, posée sur y = 0.
 # Résultat : « Corps », et pour chaque pied une bague (PiedNA) et le tube avec sa semelle (PiedNB), qui coulissent le long
 # de l axe du pied (méta « axe ») pour se rétracter. Le fourreau du haut reste avec le corps.

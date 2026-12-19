@@ -1,4 +1,5 @@
 extends SceneTree
+# Attention : les textures actuelles (couleur, relief, matière) ont été posées APRÈS cette fusion ; la relancer les retire du .scn.
 # Fusionne les 391 pièces du rover : « Corps » et 8 roues centrées sur leur moyeu. Avant = +Z, posé sur y = 0, à la taille des robots.
 # Remettre rover08.fbx dans assets/vehicules/rover08, importer, puis :
 # godot --headless --path . -s assets/vehicules/rover08/source/fusion.gd
