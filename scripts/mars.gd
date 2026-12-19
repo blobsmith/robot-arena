@@ -17,6 +17,19 @@ const DUNES := Vector2(-115, 110)
 const ZONES := [["Base Arès", Vector2(0, 0), 46.0], ["Pas de Tir", Vector2(-60, -122), 36.0],
 	["Mine de Fer", Vector2(-10, 140), 38.0], ["Cratère Rouge", Vector2(20, -130), 34.0],
 	["Mer de Dunes", Vector2(-115, 110), 75.0], ["Lac Gelé", Vector2(95, -75), 46.0]]
+# couleurs et lumière de chaque planète (Settings.planet)
+const LOOKS := [
+	{"sky_top": Color("8a5a3c"), "sky_hor": Color("d9a878"), "sky_bot": Color("5a3420"), "fog": Color("cf9a6c"), "fog_d": 0.0055,
+		"sun": Color("fff0dc"), "sun_e": 1.5, "sun_h": 42.0, "amb": 0.9, "rock": Color(0.62, 0.36, 0.24),
+		"map_lo": Color("5a2616"), "map_hi": Color("e8b07a"), "dust": Color(0.75, 0.53, 0.37), "haze": Color(0.86, 0.56, 0.36)},
+	{"sky_top": Color("000000"), "sky_hor": Color("000000"), "sky_bot": Color("000000"), "fog": Color("101114"), "fog_d": 0.0,
+		"sun": Color("ffffff"), "sun_e": 2.6, "sun_h": 34.0, "amb": 0.24, "rock": Color(1.0, 0.92, 0.84),
+		"map_lo": Color("2a2a2d"), "map_hi": Color("d6d6d8"), "dust": Color(0.6, 0.6, 0.62), "haze": Color(0.0, 0.0, 0.0)}]
+static func look() -> Dictionary:
+	return LOOKS[Settings.planet]
+static func lune() -> bool:
+	return Settings.planet == 1
+const SOL_LUNE := "res://assets/sols/lune/"
 const PAD := Vector2(-60, -122)      # dalle du pas de tir (terrain aplani)
 const MINE := Vector2(-10, 140)      # fosse en gradins de la mine
 var pad_y := 0.0
@@ -176,7 +189,10 @@ func _terrain() -> void:
 	_mesh = mesh
 	_upload()
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/mars_ground.gdshader")
+	mat.shader = load("res://shaders/moon_ground.gdshader" if lune() else "res://shaders/mars_ground.gdshader")
+	if lune():
+		for e in [["dust_c", "poussiere_couleur"], ["dust_n", "poussiere_relief"], ["rock_c", "rocaille_couleur"], ["rock_n", "rocaille_relief"]]:
+			mat.set_shader_parameter(e[0], load(SOL_LUNE + e[1] + ".webp"))
 	mat.set_shader_parameter("detail", detail_tex)
 	mat.set_shader_parameter("lake_c", LAKE)
 	mat.set_shader_parameter("lake_r", LAKE_R)
@@ -370,7 +386,11 @@ func _rock_mesh(seed: int) -> Array:
 func _rocks() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = detail_tex
-	mat.albedo_color = Color(0.62, 0.36, 0.24)
+	mat.albedo_color = look().rock
+	if lune():
+		mat.normal_enabled = true
+		mat.albedo_texture = load(SOL_LUNE + "rocaille_couleur.webp")
+		mat.normal_texture = load(SOL_LUNE + "rocaille_relief.webp")
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 0.25
@@ -422,30 +442,88 @@ func _rocks() -> void:
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		add_child(mmi)
+	if lune(): _rubble(mat)
+
+# Lune : pierraille dense, par carrés de 25 m affichés seulement de près (léger pour les petites puces)
+func _rubble(mat: Material) -> void:
+	var sm := SphereMesh.new()
+	sm.radial_segments = 6
+	sm.rings = 2
+	var base := sm.get_mesh_arrays()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var meshes: Array[Mesh] = []
+	for k in 3:
+		var v: PackedVector3Array = (base[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+		var rn := FastNoiseLite.new()
+		rn.seed = 200 + k
+		rn.frequency = 1.1
+		for i in v.size(): v[i] = v[i] * (1.0 + 0.7 * rn.get_noise_3dv(v[i] * 2.0)) * Vector3(1.0, 0.7, 1.0)
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_INDEX] = base[Mesh.ARRAY_INDEX]
+		var st := SurfaceTool.new()
+		st.create_from_arrays(arr)
+		st.deindex()
+		st.generate_normals()
+		meshes.append(st.commit())
+	const SQ := 25.0
+	for gz in 15:
+		for gx in 15:
+			var o := Vector2(gx - 7, gz - 7) * SQ
+			var pts: Array[Transform3D] = []
+			for i in 260:
+				var x := o.x + rng.randf_range(-0.5, 0.5) * SQ
+				var z := o.y + rng.randf_range(-0.5, 0.5) * SQ
+				var sc := 0.05 + 0.5 * pow(rng.randf(), 4.0)
+				var yaw := rng.randf() * TAU
+				if lake_d(x, z) < 1.05 or in_zone_build(x, z): continue
+				pts.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), Vector3(x - o.x, ground_y(x, z) + 0.05 * sc, z - o.y)))
+			if pts.is_empty(): continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = meshes[(gx + gz) % 3]
+			mm.instance_count = pts.size()
+			for i in pts.size(): mm.set_instance_transform(i, pts[i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = mat
+			mmi.position = Vector3(o.x, 0, o.y)
+			mmi.visibility_range_end = 75.0
+			mmi.visibility_range_end_margin = 8.0
+			add_child(mmi)
 
 # ---------------- ciel, soleil et brume de poussière
 static func environment(parent: Node) -> Dictionary:
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("8a5a3c")
-	sky_mat.sky_horizon_color = Color("d9a878")
+	var lk := look()
+	sky_mat.sky_top_color = lk.sky_top
+	sky_mat.sky_horizon_color = lk.sky_hor
 	sky_mat.sky_curve = 0.12
-	sky_mat.ground_horizon_color = Color("d9a878")
-	sky_mat.ground_bottom_color = Color("5a3420")
+	sky_mat.ground_horizon_color = lk.sky_hor
+	sky_mat.ground_bottom_color = lk.sky_bot
 	sky_mat.sun_angle_max = 12.0
 	sky_mat.sun_curve = 0.08
+	if lune():   # pas d'atmosphère : ciel noir, étoiles, soleil net
+		sky_mat.sun_angle_max = 2.5
+		sky_mat.sky_cover = _stars()
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = lk.amb
+	if lune():   # ciel noir : la lumière des ombres vient du sol éclairé
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("c9ced8")
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.ssao_enabled = true
 	env.ssr_enabled = true
-	env.fog_enabled = true
-	env.fog_light_color = Color("cf9a6c")
-	env.fog_density = 0.0055
+	env.fog_enabled = not lune()
+	env.fog_light_color = lk.fog
+	env.fog_density = lk.fog_d
 	env.fog_aerial_perspective = 0.55
 	env.fog_sky_affect = 0.35
 	env.glow_enabled = true
@@ -453,11 +531,24 @@ static func environment(parent: Node) -> Dictionary:
 	we.environment = env
 	parent.add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("fff0dc")
-	sun.light_energy = 1.5
+	sun.light_color = lk.sun
+	sun.light_energy = lk.sun_e
+	if lune(): sun.shadow_blur = 0.35   # ombres nettes
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140
 	sun.add_to_group("soleil")   # réglé par Settings.apply_quality
 	parent.add_child(sun)
-	sun.look_at_from_position(Vector3(70, 42, 30), Vector3.ZERO, Vector3.UP)
+	sun.look_at_from_position(Vector3(70, lk.sun_h, 30), Vector3.ZERO, Vector3.UP)
 	return {"env": env, "sun": sun, "sky_mat": sky_mat}
+
+static func _stars() -> ImageTexture:
+	var im := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for i in 2600:
+		var b := 0.25 + 0.75 * pow(rng.randf(), 3.0)
+		var y := int((0.5 - asin(rng.randf_range(-1.0, 1.0)) / PI) * 1023.0)
+		var x := rng.randi() % 2047
+		im.set_pixel(x, y, Color(b, b, b * rng.randf_range(0.9, 1.0)))
+		if b > 0.8: im.set_pixel(x + 1, y, Color(b, b, b) * 0.6)
+	return ImageTexture.create_from_image(im)

@@ -512,14 +512,14 @@ func take(f: Fighter) -> void:
 var buggy: Buggy
 func _build_rover_screen() -> void:
 	var p := Vector3(ROVER_T.x, mars.ground_y(ROVER_T.x, ROVER_T.y) + 0.3, ROVER_T.y)
-	_clear_rocks(p, 4.0)
+	_clear_rocks(p, 8.0)
 	buggy = Buggy.new()
 	add_child(buggy)
 	buggy.global_position = p
 	buggy.heading = atan2(-ROVER_T.x, -ROVER_T.y - 40.0)   # tourné vers la sortie du cratère
 	buggy.set_code(code_a)
 	# trajet : sortie du cratère, contourne le lac gelé et la Base Arès par l est, puis la mine par l ouest
-	var front := bunker.to_global(Vector3(0, 0, 8.0))
+	var front := bunker.to_global(Vector3(0, 0, 12.0))
 	for q in [Vector2(20, -96), Vector2(52, -52), Vector2(60, 0), Vector2(42, 60), Vector2(10, 100), Vector2(-40, 128), Vector2(front.x, front.z)]:
 		buggy.route.append(Vector3(q.x, mars.ground_y(q.x, q.y), q.y))
 	rover_pt = p + Vector3.UP
@@ -535,9 +535,9 @@ func _process(dt: float) -> void:
 		return
 	var pp := player.global_position
 	if buggy: rover_pt = buggy.global_position + Vector3.UP
-	if not knows_a and player.alive and pp.distance_to(rover_pt) < 5.0:
+	if not knows_a and player.alive and pp.distance_to(rover_pt) < 7.5:
 		knows_a = true
-		announce("Code du coffre : " + code_a + " — monte dans le buggy (□ / R), il t emmène au Bunker 7")
+		announce("Code du coffre : " + code_a + " — monte dans le rover (□ / R), il t emmène au Bunker 7")
 		Sfx.ui("beep", -6.0, 1.6)
 	# la boîte (invisible) suit celui qui la porte et tombe s il est détruit
 	if carrier:
@@ -641,7 +641,7 @@ func _drop() -> void:
 # objectifs pour le HUD : [texte, fait]
 func objectives() -> Array:
 	return [
-		["Code du coffre : " + code_a if knows_a else "Trouver le code (buggy, Cratère Rouge)", knows_a],
+		["Code du coffre : " + code_a if knows_a else "Trouver le code (rover, Cratère Rouge)", knows_a],
 		["Ouvrir le coffre (Bunker 7, Mine de Fer)", vault_open],
 		[_box_txt(), carrier == player or (took and carrier == null and not dropped)],
 		["Code à la console de la fusée", hatch_open],
@@ -656,7 +656,7 @@ func _box_txt() -> String:
 # repères de la carte : [position, couleur, nom, objectif en cours]
 func markers() -> Array:
 	var m := []
-	m.append([rover_pt, Color("ffd23f"), "Buggy", not knows_a])
+	m.append([rover_pt, Color("ffd23f"), "Rover", not knows_a])
 	m.append([bunker.global_position, Color("ffd23f"), "Bunker 7", false])
 	if carrier != player and not done:
 		m.append([box.global_position, Color(0.4, 0.75, 1.0), _box_name(), true])
@@ -674,7 +674,7 @@ func waypoints() -> Array:
 	if done or cin_t >= 0.0: return w
 	if carrier != player: w.append([box.global_position, Color(0.4, 0.75, 1.0), _box_name()])
 	var y := Color("ffd23f")
-	if not knows_a and not vault_open: w.append([rover_pt, y, "Code du coffre (buggy)"])
+	if not knows_a and not vault_open: w.append([rover_pt, y, "Code du coffre (rover)"])
 	elif carrier == player: w.append([soute_pt if hatch_open else console_pt, y, "Soute de la fusée" if hatch_open else "Console de la fusée"])
 	return w
 
@@ -860,6 +860,7 @@ func _go_space() -> void:
 	sm.rings = 80
 	var pm := ShaderMaterial.new()
 	pm.shader = load("res://shaders/planet.gdshader")
+	pm.set_shader_parameter("grey", 1.0 if Mars.lune() else 0.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = sm
 	mi.material_override = pm
@@ -878,6 +879,7 @@ func _go_space() -> void:
 	ai.material_override = amat
 	ai.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ai)
+	ai.visible = not Mars.lune()   # pas d'atmosphère sur la Lune
 	ai.position = SPACE_O
 	cam.far = 9000.0
 	if _env:
@@ -929,7 +931,7 @@ class _Overlay extends Control:
 		# fondus entre les plans et à la fin
 		# traversée de l atmosphère : voile de poussière orangée
 		var haze := clampf(1.0 - absf(t - Endgame.SPACE_AT) / 1.1, 0.0, 1.0)
-		if haze > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(0.86, 0.56, 0.36, smoothstep(0.0, 0.6, haze)))
+		if haze > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(Mars.look().haze as Color, smoothstep(0.0, 0.6, haze)))
 		var fade := 0.0
 		for cut: float in [10.0]:
 			fade = maxf(fade, 1.0 - absf(t - cut) / 0.35)

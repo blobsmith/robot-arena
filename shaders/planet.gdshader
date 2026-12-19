@@ -3,6 +3,7 @@ render_mode unshaded;
 // Mars vue de l'espace : relief en bruit, régions sombres, calottes polaires, éclairage d'un côté
 
 uniform vec3 light_dir = vec3(0.85, 0.3, -0.45);
+uniform float grey = 0.0;   // 1 = Lune : gris, sans calottes
 varying vec3 n_obj;
 
 float hash(vec3 p) {
@@ -43,7 +44,8 @@ void fragment() {
 	col = mix(col, vec3(0.22, 0.09, 0.05), smoothstep(0.52, 0.68, g) * 0.7);   // grandes régions sombres
 	col *= 0.85 + 0.3 * d;                                                     // détail
 	float cap = smoothstep(0.84, 0.88, abs(n.y) + (f - 0.5) * 0.12);
-	col = mix(col, vec3(0.93, 0.9, 0.88), cap);                                // calottes polaires
+	col = mix(col, vec3(0.93, 0.9, 0.88), cap * (1.0 - grey));
+	col = mix(col, vec3(dot(col, vec3(0.45, 0.4, 0.15)) * 1.3), grey);                                // calottes polaires
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float l = max(dot(wn, normalize(light_dir)), 0.0);
 	ALBEDO = col * (0.03 + 0.97 * l);

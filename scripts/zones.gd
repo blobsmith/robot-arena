@@ -325,7 +325,7 @@ func _base_ares() -> void:
 	beam(dc + Vector3(0, 0.6, 0), dc + Vector3(0, 6.6, 0), 0.15, metal(), false)
 	# hangar en arc, ouvert aux deux bouts, avec un rover garé
 	_hangar(Vector3(24, g, 20))
-	_rover(Vector3(24, gy(24, 22), 22), 0.3, 0.8)
+	_rover(Vector3(24, g + 0.2, 20), 0.3)
 	# champ de panneaux solaires orientés vers le soleil
 	for i in 4:
 		for j in 4:
@@ -394,41 +394,19 @@ func _hangar(c: Vector3) -> void:
 			var bb := Basis(Vector3.UP, 0.3)
 			beam(c + bb * Vector3(cos(a0) * (r + 0.1), sin(a0) * (r + 0.1), e * len / 2), c + bb * Vector3(cos(a1) * (r + 0.1), sin(a1) * (r + 0.1), e * len / 2), 0.3, orange(), false)
 
-# ================= ROVER D'EXPLORATION (générique, original) =================
-func _rover(p: Vector3, yaw: float, k := 1.0) -> void:
-	var root := Node3D.new()
-	root.position = p
-	root.rotation.y = yaw
-	root.scale = Vector3.ONE * k
-	add_child(root)
-	_sub(root, box(Vector3(2.0, 0.6, 2.8)), white(), Vector3(0, 1.3, 0))
-	_sub(root, box(Vector3(2.05, 0.12, 2.85)), mat("gold", Color("c9a227"), 0.3, 0.9), Vector3(0, 1.0, 0))
-	_sub(root, box(Vector3(0.9, 0.7, 0.6)), dark(), Vector3(0, 1.4, -1.6), Vector3(0.3, 0, 0))   # générateur à l'arrière
-	for f in 6:
-		_sub(root, box(Vector3(1.2, 0.6, 0.04)), metal(), Vector3(0, 1.4, -1.45 - f * 0.08), Vector3(0.3, 0, 0))
-	for sx: float in [-1.0, 1.0]:
-		_sub(root, box(Vector3(0.12, 0.12, 2.6)), metal(), Vector3(sx * 1.15, 0.85, 0), Vector3(0.12 * sx, 0, 0))
-		for z: float in [-1.1, 0.0, 1.1]:
-			_sub(root, cyl(0.42, 0.36, 18), mat("tire", Color("6f6a64"), 0.7, 0.6), Vector3(sx * 1.35, 0.42, z), Vector3(0, 0, PI / 2))
-	# mât et tête de caméras
-	_sub(root, cyl(0.07, 1.6, 10), white(), Vector3(0.6, 2.4, 1.0))
-	_sub(root, box(Vector3(0.6, 0.3, 0.35)), white(), Vector3(0.6, 3.25, 1.0))
-	_sub(root, cyl(0.08, 0.06, 12), lamp(Color("6fd3ff")), Vector3(0.45, 3.28, 1.2), Vector3(PI / 2, 0, 0))
-	_sub(root, cyl(0.08, 0.06, 12), lamp(Color("6fd3ff")), Vector3(0.75, 3.28, 1.2), Vector3(PI / 2, 0, 0))
-	# bras articulé à l'avant
-	_sub(root, box(Vector3(0.12, 0.12, 1.0)), metal(), Vector3(-0.5, 1.1, 1.8), Vector3(0.4, 0, 0))
-	_sub(root, cyl(0.18, 0.3, 12), dark(), Vector3(-0.5, 0.75, 2.2))
-	# antenne plate
-	_sub(root, cyl(0.35, 0.05, 16), white(), Vector3(-0.6, 1.75, -0.5))
-	# collision simple
+# ================= ROVER 08 garé (décor, le même modèle que celui du Cratère Rouge) =================
+func _rover(p: Vector3, yaw: float) -> void:
 	var b := StaticBody3D.new()
-	b.position = p + Vector3(0, 1.0 * k, 0)
+	b.position = p
 	b.rotation.y = yaw
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(3.0, 1.6, 3.4) * k
-	cs.shape = bs
-	b.add_child(cs)
+	b.add_child((load("res://assets/vehicules/rover08/rover08.scn") as PackedScene).instantiate())
+	for e: Array in [[Vector3(2.8, 1.2, 9.2), Vector3(0, 1.7, 0)], [Vector3(2.8, 1.7, 4.2), Vector3(0, 2.6, -2.45)], [Vector3(4.4, 1.5, 9.0), Vector3(0, 0.75, 0)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = e[0]
+		cs.shape = bs
+		cs.position = e[1]
+		b.add_child(cs)
 	add_child(b)
 
 # ================= PAS DE TIR =================
@@ -543,7 +521,6 @@ func _truck(p: Vector3, yaw: float) -> void:
 # ================= CRATÈRE ROUGE =================
 func _cratere_rouge() -> void:
 	var c := Vector2(20, -130)
-	_rover(Vector3(c.x + 3, gy(c.x + 3, c.y - 2), c.y - 2), 2.2, 1.25)
 	# instruments laissés sur place
 	for k in 3:
 		var a := k * 2.1

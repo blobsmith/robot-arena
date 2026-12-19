@@ -34,8 +34,8 @@ func _ready() -> void:
 func _render(r: Rect2i) -> void:
 	var H := mars.heights
 	var N := Mars.N
-	var lo := Color("5a2616")
-	var hi := Color("e8b07a")
+	var lo: Color = Mars.look().map_lo
+	var hi: Color = Mars.look().map_hi
 	for j in range(maxi(r.position.y, 1), mini(r.end.y, N - 1)):
 		for i in range(maxi(r.position.x, 1), mini(r.end.x, N - 1)):
 			var k := j * N + i

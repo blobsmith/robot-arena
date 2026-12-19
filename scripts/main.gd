@@ -529,7 +529,7 @@ func _process(_dt: float) -> void:
 		player.apply_perso(int(args["swap"]))
 	if args.has("buggy") and frame == 30:   # test : à côté du buggy ; --buggy=ride monte dedans, --buggy=fire l abîme, --buggy=boom le détruit
 		var bg: Buggy = get_tree().get_first_node_in_group("vehicles")
-		player.global_position = bg.to_global(Vector3(-2.4, 0.5, 0))
+		player.global_position = bg.to_global(Vector3(-3.4, 0.6, 2.3))
 		player.velocity = Vector3.ZERO
 		player.yaw = bg.heading
 		if args["buggy"] == "ride": bg.mount(player)
@@ -574,7 +574,7 @@ func _process(_dt: float) -> void:
 			player.cam.fov = 50
 	var pads := Input.get_connected_joypads()
 	var pad_txt := "🎮 Manette : " + (Input.get_joy_name(pads[0]) if pads.size() else "aucune (appuie sur un bouton)")
-	hud.text = "ROBOT ARENA — Godot (carte Mars · affrontement contre les robots)\n" + pad_txt + \
+	hud.text = "ROBOT ARENA — Godot (carte " + ("Lune" if Mars.lune() else "Mars") + " · affrontement contre les robots)\n" + pad_txt + \
 		"\nStick gauche bouger · stick droit caméra · ✕ sauter · L3 courir · R3 s'accroupir\nR2 tirer · L2 viser · R1/L1 changer d'arme · □ recharger / utiliser · △ épée\n○ construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter · ↓ tout effacer · Créer / pavé tactile : carte\nClavier : ZQSD, souris (clique), Espace, Maj, Ctrl, E/A armes, R, F, B construction, X effacer, M carte · Échap / Options : pause"
 	var shot_now: bool = (frame == int(args.get("frames", "90")) if not args.has("secs") else Time.get_ticks_msec() / 1000.0 >= float(args["secs"]))
 	if args.has("shotlife"): shot_now = player.life_t >= float(args["shotlife"])   # test : temps de jeu du joueur

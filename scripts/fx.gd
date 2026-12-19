@@ -221,6 +221,7 @@ func jet() -> Node3D:
 
 # bouffée de poussière soulevée par un jet d air
 func dust(p: Vector3) -> void:
+	var dc: Color = Mars.look().dust
 	if not _flame_mat:
 		_flame_mat = _pmat(false)
 		_flame_mat.render_priority = 1
@@ -236,7 +237,7 @@ func dust(p: Vector3) -> void:
 	s.damping_min = 2.0
 	s.damping_max = 3.0
 	s.scale_amount_curve = _curve(0.5, 1.6)
-	s.color_ramp = _ramp([Color(0.75, 0.5, 0.33, 0.0), Color(0.72, 0.5, 0.34, 0.45), Color(0.8, 0.6, 0.45, 0.0)])
+	s.color_ramp = _ramp([Color(dc, 0.0), Color(dc, 0.45), Color(dc.lightened(0.15), 0.0)])
 	add_child(s)
 	s.global_position = p + Vector3.UP * 0.2
 	s.emitting = true

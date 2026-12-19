@@ -284,17 +284,18 @@ func _process(dt0: float) -> void:
 func _apply_sky() -> void:
 	var sky: ProceduralSkyMaterial = env.sky_mat
 	var n := night
-	sky.sky_top_color = Color("8a5a3c").lerp(Color("0c1430"), n)
-	sky.sky_horizon_color = Color("d9a878").lerp(Color("2c3d6e"), smoothstep(0.0, 0.6, n)).lerp(Color("1c2a55"), smoothstep(0.6, 1.0, n))
+	var lk := Mars.look()
+	sky.sky_top_color = (lk.sky_top as Color).lerp(Color("04060e") if Mars.lune() else Color("0c1430"), n)
+	if not Mars.lune(): sky.sky_horizon_color = Color("d9a878").lerp(Color("2c3d6e"), smoothstep(0.0, 0.6, n)).lerp(Color("1c2a55"), smoothstep(0.6, 1.0, n))
 	sky.ground_horizon_color = sky.sky_horizon_color
-	sky.ground_bottom_color = Color("5a3420").lerp(Color("0a0a12"), n)
+	sky.ground_bottom_color = (lk.sky_bot as Color).lerp(Color("000000") if Mars.lune() else Color("0a0a12"), n)
 	var e: Environment = env.env
-	e.fog_light_color = Color("cf9a6c").lerp(Color("4a5f9a"), smoothstep(0.0, 0.5, n)).lerp(Color("1a2448"), smoothstep(0.5, 1.0, n))
-	e.ambient_light_energy = lerpf(0.9, 0.5, n)
+	e.fog_light_color = (lk.fog as Color).lerp(Color("4a5f9a"), smoothstep(0.0, 0.5, n)).lerp(Color("1a2448"), smoothstep(0.5, 1.0, n))
+	e.ambient_light_energy = lerpf(lk.amb, 0.3 if Mars.lune() else 0.5, n)
 	var sun: DirectionalLight3D = env.sun
-	sun.light_energy = lerpf(1.5, 0.22, n)
-	sun.light_color = Color("fff0dc").lerp(Color("8fa8ff"), n)
-	var el := lerpf(42.0, 9.0, n)
+	sun.light_energy = lerpf(lk.sun_e, 0.22, n)
+	sun.light_color = (lk.sun as Color).lerp(Color("8fa8ff"), n)
+	var el := lerpf(lk.sun_h, 9.0, n)
 	sun.look_at_from_position(Vector3(70, el, 30), Vector3.ZERO, Vector3.UP)
 
 # ---------------- météorites

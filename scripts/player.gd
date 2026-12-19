@@ -171,7 +171,7 @@ func revive(pos: Vector3) -> void:
 # action proposée avec □ / R (affichée par le HUD)
 func use_prompt() -> String:
 	if not alive or frozen: return ""
-	if riding: return "descendre du buggy"
+	if riding: return "descendre du rover"
 	if endgame and endgame.prompt != "": return endgame.prompt
 	if near_pick and is_instance_valid(near_pick):
 		return ("prendre " if free_slot() > 0 else "échanger contre ") + near_pick.label()
@@ -521,7 +521,9 @@ func _process(dt: float) -> void:
 	var pv := global_position + Vector3(0, h - 0.15, 0)
 	var dist := 2.7 if aiming else 3.6
 	var want := pv + r * (1.15 if aiming else 0.95) - f * dist + Vector3(0, 0.6, 0)
-	var q := PhysicsRayQueryParameters3D.create(pv, want, 1, [get_rid()])
+	if riding:   # en rover : plus haut et plus loin, par-dessus le module cargo
+		want = pv + r * 0.6 - f * (4.2 if aiming else 5.6) + Vector3(0, 2.1, 0)
+	var q := PhysicsRayQueryParameters3D.create(pv, want, 1, [get_rid(), ride_rid] if ride_rid.is_valid() else [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var pos := want
 	if hit:

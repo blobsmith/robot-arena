@@ -24,6 +24,8 @@ const TURRET_RATE := [1.8, 1.0, 0.9]     # cadence des tourelles (plus grand = p
 const MAX_DRONES_ON_PLAYER := [1, 2, 3]  # drones qui peuvent attaquer le joueur en même temps
 const MAX_BOTS_ON_PLAYER := [2, 4, 99]   # robots qui peuvent attaquer le joueur en même temps
 var difficulty := 0
+# planète de la carte (essai) : 0 = Mars, 1 = Lune ; test : --planet=0|1
+var planet := 1
 var perso := 0          # perso du joueur (index dans Perso.LIST), choisi dans le menu
 
 # combien de membres du groupe visent déjà le joueur (hors celui qui demande)
@@ -105,6 +107,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():   # test : --diff=0|1|2
 		if a.begins_with("--diff="): difficulty = clampi(int(a.substr(7)), 0, 2)
 		if a.begins_with("--qual="): quality = clampi(int(a.substr(7)), 0, 2)
+		if a.begins_with("--planet="): planet = clampi(int(a.substr(9)), 0, 1)
 		if a.begins_with("--perso="): perso = clampi(int(a.substr(8)), 0, Perso.LIST.size() - 1)
 	_bind("pause", [JOY_BUTTON_START], [KEY_ESCAPE])
 	_bind("jump", [JOY_BUTTON_A], [KEY_SPACE])
