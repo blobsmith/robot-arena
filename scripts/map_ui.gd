@@ -97,6 +97,7 @@ func _map(R: Rect2, ctr: Vector2, half: float, full: bool) -> void:
 	# refuges chauds (chauffages, cratères)
 	if cold:
 		for rf in cold.refuges:
+			if not (rf.decal as Decal).visible: continue          # chauffage éteint (pas de nuit)
 			var p: Vector2 = to.call(rf.pos)
 			if inside.call(p, -rf.r * sc):
 				draw_circle(p, rf.r * sc, Color(1, 0.5, 0.15, 0.22))

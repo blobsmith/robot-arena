@@ -3,7 +3,7 @@ extends Node3D
 # Décors des zones de la carte Mars (créations originales, en formes simples avec collisions) :
 #   Base Arès (centre)      : modules d'habitation reliés, dôme-serre, hangar, champ de panneaux solaires,
 #                             conteneurs, réservoirs, mât de communication
-#   Pas de Tir (sud-ouest)  : dalle de béton, fusée sur son socle, tour de lancement, sphères de carburant, projecteurs
+#   Pas de Tir (sud-ouest)  : dalle de béton, fusée sur son socle, tour de lancement (LaunchTower), sphères de carburant, projecteurs
 #   Mine de Fer (nord)      : fosse en gradins, derrick de forage, convoyeur, usine de traitement, tas de minerai, camion (MineTruck)
 #   Cratère Rouge (sud)     : le rover y attend (voir Endgame), rien d autre pour ne pas gêner son départ
 #   Mer de Dunes (nord-ouest) : capsule écrasée, parachute, débris (CrashCapsule)
@@ -11,6 +11,7 @@ extends Node3D
 var mars: Mars
 var _mats := {}
 var tex: Texture2D
+var tower: LaunchTower
 var habs: Array[Node3D] = []
 const CONT := [Vector3(6, 0, -32), Vector3(6, 0, -35), Vector3(6, 2.6, -33.5), Vector3(13, 0, -33), Vector3(-4, 0, -34)]
 
@@ -34,7 +35,7 @@ func _dress() -> void:
 	BuildingSkin.dress("usine", self, Vector3(Mars.MINE.x + 36, Mars.MINE.y, 7.4))
 	for i in 3: BuildingSkin.dress("reservoir", self, Vector3(-14 + i * 4.0, -26, 1))
 	for p: Vector3 in CONT: BuildingSkin.dress("conteneur", self, Vector3(p.x, p.z, 0.5))
-	for i in 2: BuildingSkin.dress("sphere_carburant", self, Vector3(Mars.PAD.x - 22.8, Mars.PAD.y - 20 + i * 8.0, 1))
+	for i in 2: BuildingSkin.dress("sphere_carburant", self, Vector3(Mars.PAD.x - 30.5, Mars.PAD.y - 10 + i * 8.0, 1))
 	BuildingSkin.wear(self, _mats)      # et l usure sur tout le reste (rampes, barres, tuyaux, derrick...)
 
 # ---------------- outils
@@ -67,6 +68,16 @@ func dark() -> StandardMaterial3D: return mat("dark", Color("34373d"), 0.5, 0.6)
 func orange() -> StandardMaterial3D: return mat("orange", Color("e2692a"), 0.5, 0.1)
 func rust() -> StandardMaterial3D: return mat("rust", Color("7a3f24"), 0.85, 0.3)
 func concrete() -> StandardMaterial3D: return mat("concrete", Color("a39a8c"), 0.95)
+# béton en plaques ; avec grille : fosse à flammes sous la navette
+func slab(centre: Vector2, grille: Vector2) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/pad.gdshader")
+	BuildingSkin._make_noise()
+	m.set_shader_parameter("bruit", BuildingSkin._noise)
+	m.set_shader_parameter("centre", centre)
+	m.set_shader_parameter("grille", grille)
+	if not Mars.lune(): m.set_shader_parameter("beton", Color("a08a78"))
+	return m
 func glass() -> StandardMaterial3D: return mat("glass", Color(0.55, 0.85, 0.8), 0.05, 0.2, 0.0, 0.3)
 func lamp(c := Color("bfe6ff")) -> StandardMaterial3D: return mat("lamp" + c.to_html(), c, 0.3, 0.0, 3.0)
 
@@ -435,37 +446,23 @@ func _rover(p: Vector3, yaw: float) -> void:
 func _pas_de_tir() -> void:
 	var c := Mars.PAD
 	var g := mars.pad_y
-	part(box(Vector3(54, 0.6, 54)), concrete(), Vector3(c.x, g + 0.1, c.y))
-	# dalle noircie sous les deux réacteurs
-	part(box(Vector3(24, 0.1, 12)), mat("scorch", Color("1e1a18"), 1.0), Vector3(c.x, g + 0.36, c.y), Vector3.ZERO, "none")
+	part(box(Vector3(78, 3.0, 62)), slab(c, Vector2(17, 10)), Vector3(c.x + 4.0, g - 1.1, c.y))
 	# la navette elle-même est construite par Endgame (elle est posée sur ses pieds et décolle en fin de partie)
-	# tour de lancement en treillis avec bras d'accès, au-delà du bout de l'aile
-	var tw := Vector3(c.x + 22.8, g + 0.4, c.y)
-	var tws := 2.6
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			beam(tw + Vector3(sx * tws, 0, sz * tws), tw + Vector3(sx * tws, 78, sz * tws), 0.5, orange())
-	for y in range(6, 79, 6):
-		for e in [[Vector3(-1, 0, -1), Vector3(1, 0, -1)], [Vector3(1, 0, -1), Vector3(1, 0, 1)], [Vector3(1, 0, 1), Vector3(-1, 0, 1)], [Vector3(-1, 0, 1), Vector3(-1, 0, -1)]]:
-			beam(tw + e[0] * tws + Vector3(0, y, 0), tw + e[1] * tws + Vector3(0, y, 0), 0.28, orange(), false)
-		beam(tw + Vector3(-tws, y - 6, -tws), tw + Vector3(tws, y, tws), 0.2, dark(), false)
-	for arm: Vector2 in [Vector2(44.8, 13.6), Vector2(60.0, 16.0)]:   # hauteur, longueur jusqu'au fuselage
-		var y := arm.x
-		part(box(Vector3(arm.y, 0.6, 2.2)), dark(), tw + Vector3(-tws - arm.y / 2, y, -1.5))
-		part(box(Vector3(5.2, 5.2, 0.4)), dark(), tw + Vector3(0, y + 2.6, 0), Vector3.ZERO, "none")
-	part(sphere(0.3), lamp(Color("ff3b2e")), tw + Vector3(0, 78.6, 0), Vector3.ZERO, "none")
+	tower = LaunchTower.new()
+	tower.position = Vector3(c.x, g + 0.4, c.y)
+	add_child(tower)
 	# sphères de carburant sur pieds
 	for i in 2:
-		var p := Vector3(c.x - 22.8, g + 4.4, c.y - 20 + i * 8.0)
+		var p := Vector3(c.x - 30.5, g + 4.4, c.y - 10 + i * 8.0)
 		part(sphere(3.0), white(), p)
 		for k in 4:
 			var a := k * TAU / 4
 			beam(p + Vector3(cos(a) * 2.2, -1.5, sin(a) * 2.2), Vector3(p.x + cos(a) * 2.8, g + 0.4, p.z + sin(a) * 2.8), 0.25, metal())
-		beam(p + Vector3(3.0, -2.5, 0), Vector3(p.x + 4.5, g + 0.4, p.z), 0.3, metal())
+		beam(p + Vector3(1.6, -2.5, 0), Vector3(p.x + 3.2, g + 0.4, p.z), 0.3, metal())
 	# projecteurs
 	for k in 4:
 		var a := k * TAU / 4 + PI / 4
-		var p := Vector3(c.x + cos(a) * 35.0, g + 0.4, c.y + sin(a) * 35.0)
+		var p := Vector3(c.x + cos(a) * 34.0, g + 0.4, c.y + sin(a) * 41.0)
 		beam(p, p + Vector3(0, 14, 0), 0.35, dark())
 		part(box(Vector3(1.6, 0.8, 0.4)), lamp(Color("fff2d0")), p + Vector3(0, 14.3, 0), Vector3(0, -a + PI / 2, 0), "none")
 
@@ -493,7 +490,9 @@ func _mine() -> void:
 	var hs := 11
 	for p: Vector3 in [Vector3(-7, 0, 5), Vector3(6, 0, -6), Vector3(-5, 0, -7)]:
 		var q := dc + p
-		part(HardSurface.heap(3.2, 2.1, hs), HardSurface.ore_material(), Vector3(q.x, gy(q.x, q.z), q.z))
+		var low := gy(q.x, q.z)                 # posé au plus bas : il s appuie contre la marche
+		for k in 8: low = minf(low, gy(q.x + cos(k * PI / 4) * 2.8, q.z + sin(k * PI / 4) * 2.8))
+		part(HardSurface.heap(3.2, 2.1, hs), HardSurface.ore_material(), Vector3(q.x, low, q.z))
 		hs += 1
 	# convoyeur incliné : du fond de la fosse jusqu'à l'usine (on peut marcher dessus)
 	var a := dc + Vector3(4.0, 1.4, 0)

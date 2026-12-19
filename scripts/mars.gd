@@ -33,6 +33,14 @@ const GROUND_LAYER := 4     # les cercles au sol (chauffages, météorites) ne s
 const SOL_LUNE := "res://assets/sols/lune/"
 const PAD := Vector2(-60, -122)      # dalle du pas de tir (terrain aplani)
 const MINE := Vector2(-10, 140)      # fosse en gradins de la mine
+# constructions : le terrain est aplani sous chacune (voir _plots)
+const SPAWNS := [Vector2(55, -5), Vector2(-58, 10), Vector2(10, 62), Vector2(-10, -78), Vector2(92, 18),
+	Vector2(-92, 55), Vector2(72, 96), Vector2(-60, -60), Vector2(40, -88), Vector2(-150, -30),
+	Vector2(122, -12), Vector2(-72, 140)]
+const TURRETS := [Vector2(-44, 36), Vector2(42, 30), Vector2(-46, -104), Vector2(8, 116), Vector2(36, -128)]
+const BUNKER := Vector2(-60, 160)
+const FACTORY := Vector2(26, 142)    # usine de la mine et son chauffage
+var _built := PackedByteArray()      # 1 : case aplanie sous une construction (pas de rochers)
 var pad_y := 0.0
 var mine_y := 0.0
 
@@ -87,15 +95,16 @@ func height(x: float, z: float) -> float:
 	var h := _raw(x, z)
 	# pas de tir : grande zone plate
 	var dp := Vector2(x, z).distance_to(PAD)
-	if dp < 50.0: h = lerpf(h, pad_y, 1.0 - smoothstep(38.0, 48.0, dp))
-	# mine : fosse en gradins (4 marches de 1,5 m)
+	if dp < 62.0: h = lerpf(h, pad_y, 1.0 - smoothstep(51.0, 62.0, dp))
+	# mine : fosse en gradins (3 marches de 1,5 m, fond plat)
 	var dm := Vector2(x, z).distance_to(MINE)
 	if dm < 40.0:
 		h = lerpf(h, mine_y, 1.0 - smoothstep(26.0, 38.0, dm))
 		if dm < 22.0:
 			var u := 1.0 - dm / 22.0
-			var step := floorf(u * 4.0 + 0.6)
-			var f := clampf((u * 4.0 + 0.6 - step) * 3.0, 0.0, 1.0)
+			var v := minf(u * 4.0 + 0.6, 3.99)      # fond plat sous le derrick
+			var step := floorf(v)
+			var f := clampf((v - step) * 3.0, 0.0, 1.0)
 			h = mine_y - (step - 1.0 + f) * 1.5 if step >= 1.0 else h
 	return h
 
@@ -124,8 +133,8 @@ func _raw(x: float, z: float) -> float:
 				h = lerpf(h, h * 0.3, 1.0 - d) + dep * (d * d - 1.0) + dep * 0.4 * exp(-pow((d - 1.0) / 0.28, 2.0))
 			else:
 				h += rim
-	# base de départ : zone plate autour du centre
-	var f := 1.0 - smoothstep(28.0, 46.0, Vector2(x, z).length())
+	# base : zone plate sous tous les bâtiments
+	var f := 1.0 - smoothstep(42.0, 58.0, Vector2(x, z).length())
 	h = lerpf(h, 0.0, f)
 	# lac gelé : alentours aplanis, cuvette sous la glace
 	var ld := lake_d(x, z)
@@ -141,7 +150,8 @@ func _raw(x: float, z: float) -> float:
 # zones bâties (pas de rochers) : base, pas de tir, mine, fond du cratère rouge
 func in_zone_build(x: float, z: float) -> bool:
 	var p := Vector2(x, z)
-	return p.length() < 48 or p.distance_to(PAD) < 48 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
+	if _built.size() and _built[clampi(roundi(z) + MAP, 0, N - 1) * N + clampi(roundi(x) + MAP, 0, N - 1)]: return true
+	return p.length() < 48 or p.distance_to(PAD) < 58 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
 
 func zone_at(x: float, z: float) -> String:
 	for zn in ZONES:
@@ -161,6 +171,7 @@ func _terrain() -> void:
 	for j in N:
 		for i in N:
 			heights[j * N + i] = height(i - MAP, j - MAP)
+	_plots()
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	verts.resize(N * N)
@@ -214,6 +225,38 @@ func _terrain() -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	add_child(body)
+
+# plateforme plate sous chaque construction, à la hauteur médiane du sol (une falaise voisine ne compte pas), raccordée en pente douce
+func _plots() -> void:
+	_built.resize(N * N)
+	_built.fill(0)
+	var l := []              # [centre, rayon plat, rayon du raccord]
+	for p: Vector2 in TURRETS: l.append([p, 3.0, 7.0])
+	for p: Vector2 in SPAWNS: l.append([p, 7.5, 14.0])
+	l.append([BUNKER, 9.0, 15.0])
+	l.append([FACTORY, 10.0, 14.5])
+	for e: Array in l:
+		var c: Vector2 = e[0]
+		var plat: float = e[1]
+		var bord: float = e[2]
+		var i0 := clampi(floori(c.x - bord) + MAP, 0, N - 1)
+		var i1 := clampi(ceili(c.x + bord) + MAP, 0, N - 1)
+		var j0 := clampi(floori(c.y - bord) + MAP, 0, N - 1)
+		var j1 := clampi(ceili(c.y + bord) + MAP, 0, N - 1)
+		var hs := PackedFloat32Array()
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				if Vector2(i - MAP, j - MAP).distance_to(c) <= plat:
+					hs.append(heights[j * N + i])
+		hs.sort()
+		var y := hs[hs.size() / 2]
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				var d := Vector2(i - MAP, j - MAP).distance_to(c)
+				if d >= bord: continue
+				var k := j * N + i
+				heights[k] = lerpf(y, heights[k], smoothstep(plat, bord, d))
+				if d < plat + 1.0: _built[k] = 1
 
 func _upload() -> void:
 	var arr := []
@@ -413,7 +456,7 @@ func _rocks() -> void:
 		var sc := rng.randf_range(1.0, 3.6)
 		var b := StaticBody3D.new()
 		b.add_to_group("rocks")
-		b.position = Vector3(x, height(x, z) - 0.15 * sc, z)
+		b.position = Vector3(x, ground_y(x, z) - 0.15 * sc, z)
 		b.rotation.y = rng.randf() * TAU
 		var m := MeshInstance3D.new()
 		m.mesh = pick[0]
@@ -439,7 +482,7 @@ func _rocks() -> void:
 			var z := rng.randf_range(-195, 195)
 			if lake_d(x, z) < 1.0: x += 90.0
 			var sc := rng.randf_range(0.08, 0.5)
-			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, height(x, z) - 0.05 * sc, z))
+			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, ground_y(x, z) - 0.05 * sc, z))
 			mm.set_instance_transform(i, t)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm

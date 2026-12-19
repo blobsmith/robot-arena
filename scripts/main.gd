@@ -318,9 +318,7 @@ func _far_spot() -> Vector3:
 # ---------------- modules de départ (on y apparaît, porte fermée, sous un dôme de protection)
 const START_WAIT := 4.0      # début de partie : la porte s ouvre au bout de 4 s
 const RESPAWN_WAIT := 1.5
-const SPAWNS := [Vector2(55, -5), Vector2(-58, 10), Vector2(10, 62), Vector2(-10, -78), Vector2(92, 18),
-	Vector2(-92, 55), Vector2(72, 96), Vector2(-60, -60), Vector2(40, -88), Vector2(-150, -30),
-	Vector2(122, -12), Vector2(-72, 140)]
+const SPAWNS := Mars.SPAWNS
 
 func _make_modules() -> void:
 	for sp: Vector2 in SPAWNS:
@@ -362,7 +360,7 @@ func _sas_msg(wait: float) -> void:
 	if ui.center_msg == "Ouverture du sas…": ui.center_msg = ""
 
 # tourelles : x, z (entrées de la base, pas de tir, mine, cratère)
-const TURRETS := [Vector2(-44, 36), Vector2(42, 30), Vector2(-46, -104), Vector2(8, 116), Vector2(36, -128)]
+const TURRETS := Mars.TURRETS
 
 # stations de drones : x, angle, z
 const STATIONS := [Vector3(36, 0.6, -26), Vector3(-42, 2.2, 118), Vector3(50, -1.0, -112)]

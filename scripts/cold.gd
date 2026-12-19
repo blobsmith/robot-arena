@@ -54,8 +54,8 @@ func _ready() -> void:
 	for i in 3: _rocks.append(mars._rock_mesh(90 + i)[0])
 	# chauffages de départ (ils s'arrêtent un par un)
 	_add_heater("le chauffage de la Base Arès", Vector3(-8, mars.ground_y(-8, 12), 12), 20.0, 340.0)
-	_add_heater("le chauffage de la Mine de Fer", Vector3(26, mars.ground_y(26, 140), 140), 14.0, 260.0)
-	_add_heater("le chauffage du Pas de Tir", Vector3(-60, mars.pad_y + 0.4, -99), 14.0, 190.0)
+	_add_heater("le chauffage de la Mine de Fer", Vector3(26, mars.ground_y(26, 149.5), 149.5), 14.0, 260.0)
+	_add_heater("le chauffage du Pas de Tir", Vector3(Mars.PAD.x + 9.0, mars.pad_y + 0.4, Mars.PAD.y + 24.0), 14.0, 190.0)
 
 # ---------------- textures générées : anneau (alerte / refuge) et cratère (brûlé + fissures de lave)
 func _make_textures() -> void:
@@ -105,34 +105,10 @@ func _decal(pos: Vector3, r: float, tex: Texture2D, col: Color, emit := 1.0) -> 
 	return d
 
 func _add_heater(nm: String, p: Vector3, r: float, end: float) -> void:
-	# borne chauffante : colonne métallique avec un cœur rougeoyant
-	var body := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.5
-	cm.bottom_radius = 0.7
-	cm.height = 3.0
-	body.mesh = cm
-	var mm := StandardMaterial3D.new()
-	mm.albedo_color = Color("3a3d44")
-	mm.metallic = 0.7
-	body.material_override = mm
-	body.position = p + Vector3(0, 1.5, 0)
-	add_child(body)
-	var core := MeshInstance3D.new()
-	var cc := CylinderMesh.new()
-	cc.top_radius = 0.52
-	cc.bottom_radius = 0.52
-	cc.height = 1.2
-	core.mesh = cc
-	var em := StandardMaterial3D.new()
-	em.albedo_color = Color("ff6a1a")
-	em.emission_enabled = true
-	em.emission = Color("ff6a1a")
-	em.emission_energy_multiplier = 3.0
-	core.material_override = em
-	core.position = p + Vector3(0, 1.8, 0)
-	add_child(core)
-	_light_heater({"pos": p, "r": r, "name": nm, "heat": core, "mat": em, "dur": end}, end)
+	var h := Heater.new()
+	h.position = p
+	add_child(h)
+	_light_heater({"pos": p, "r": r, "name": nm, "heat": h, "mat": h.coeur, "dur": end}, end)
 
 func _light_heater(hd: Dictionary, end: float) -> void:
 	var l := OmniLight3D.new()
@@ -227,6 +203,10 @@ func _process(dt0: float) -> void:
 		var k := clampf(left / 25.0, 0.0, 1.0)
 		(rf.light as OmniLight3D).light_energy = 3.0 * k * (lerpf(0.25, 1.0, night) if Mars.lune() else 1.0)   # en plein soleil, on la voit à peine
 		(rf.decal as Decal).modulate.a = 0.55 * k
+		# sans nuit (Facile, Normal) ils ne servent à rien : éteints, sans cercle au sol
+		if rf.name != "" and not Settings.has_night(): k = 0.0
+		(rf.light as OmniLight3D).visible = k > 0.0
+		(rf.decal as Decal).visible = k > 0.0
 		if rf.has("mat"): (rf.mat as StandardMaterial3D).emission_energy_multiplier = 3.0 * k
 		if left <= 0:
 			if rf.name != "":
