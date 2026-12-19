@@ -165,25 +165,5 @@
     1.1381170153617859
    ]
   }
- },
- "epee": {
-  "maps": {
-   "map": "epee_map.jpg",
-   "normalMap": "epee_normalMap.jpg",
-   "emissiveMap": "epee_emissiveMap.jpg",
-   "metalRough": "epee_metalRough.jpg"
-  },
-  "bb": {
-   "mn": [
-    -0.11150942742824554,
-    -0.18095625936985016,
-    -0.1640741527080536
-   ],
-   "mx": [
-    0.15101538598537445,
-    0.12389568239450455,
-    0.9850199818611145
-   ]
-  }
  }
 }

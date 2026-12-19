@@ -150,7 +150,6 @@ func _make_all() -> void:
 	lib["beam_charge"] = _beam_charge()
 	lib["beam_fire"] = _beam_fire()
 	lib["reload"] = _reload()
-	lib["sword"] = _sword()
 	# impacts
 	lib["hit_metal"] = _ping([2400.0, 3700.0, 5100.0], 0.03, 0.14, 0.5)
 	lib["hit_dirt"] = _thud(900.0, 0.04, 0.0, 0.15)
@@ -261,18 +260,6 @@ func _reload() -> AudioStreamWAV:
 	_click(b, 0.33, 2600.0, 1.2)
 	_click(b, 0.37, 4100.0, 0.6)
 	return _wav(_norm(b, 0.6))
-
-func _sword() -> AudioStreamWAV:
-	var b := _buf(0.3)
-	var lo := 0.0
-	var hi := 0.0
-	for i in b.size():
-		var t := float(i) / SR
-		var n := _n()
-		hi += _k(500.0 + 3000.0 * t / 0.3) * (n - hi)
-		lo += _k(250.0) * (n - lo)
-		b[i] = (hi - lo) * sin(PI * t / 0.3)
-	return _wav(_norm(b, 0.55))
 
 func _ping(fs: Array, dec: float, sec: float, noise: float) -> AudioStreamWAV:
 	var b := _buf(sec)

@@ -6,9 +6,9 @@ class_name AnimLib
 #  - la dérive au sol (le perso avance pendant le clip) est supprimée, c'est le jeu qui déplace le perso.
 
 # Chaque fichier de assets/anims devient une animation du même nom (walk.fbx -> « walk »).
-# Préfixes : p_ = posture pistolet, s_ = posture épée.
+# Préfixe : p_ = posture pistolet.
 const DIR := "res://assets/anims/"
-const ONCE := ["jump", "die", "s_attack"]
+const ONCE := ["jump", "die"]
 static var SRC := {}
 
 static func _list() -> void:

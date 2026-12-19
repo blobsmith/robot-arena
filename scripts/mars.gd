@@ -546,6 +546,7 @@ static func environment(parent: Node) -> Dictionary:
 
 # Lune : une seule étoile éclaire tout, donc toutes les matières réagissent pareil à sa lumière.
 # Les métaux ne renverraient que le ciel noir : on les rend mats, comme le reste. Verre, lampes et effets ne changent pas.
+# Les bâtiments peints non plus : ils ont leur shader et une sonde qui leur donne le paysage à refléter (BuildingSkin).
 # (numéro de l objet et non l objet : un effet très bref peut avoir disparu entre-temps)
 static func star_lit(id: int) -> void:
 	var n := instance_from_id(id) as GeometryInstance3D

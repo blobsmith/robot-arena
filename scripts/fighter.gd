@@ -49,12 +49,12 @@ var h := H_STAND
 var tw := 0.0
 var dummy := false
 
-# vie et inventaire (emplacement 0 = épée, 1..5 = objets)
+# vie et inventaire (emplacement 0 = mains vides, 1..5 = objets)
 var hp := 100
 var sh := 0
 var alive := true
 var inv: Array = [null, null, null, null, null, null]
-const MAX_GUNS := 2              # 2 armes au plus (emplacements 1 et 2), en plus de l épée
+const MAX_GUNS := 2              # 2 armes au plus (emplacements 1 et 2)
 var start_gun := ["ar", 1]       # arme de départ (selon le type de robot)
 var slot := 0
 var ammo := {"leg": 0, "moy": 0, "lou": 0, "car": 0, "roq": 0}
@@ -63,7 +63,6 @@ var cd := 0.0
 var reload_t := 0.0
 var reload_slot := 0
 var fire_t := 0.0
-var swing_t := 0.0
 var kick := 0.0
 var bloom := 0.0
 var aiming := false
@@ -78,9 +77,7 @@ var shape: CollisionShape3D
 var bones := {}
 var held := {}          # modèles d'armes déjà créés
 var gun: Node3D = null  # arme affichée
-var sword: Node3D
 var up_w := 0.0         # poids de la posture de tir (haut du corps)
-var sw_w := 0.0
 var up_t := 0.0
 var tint := Color.WHITE
 
@@ -121,10 +118,6 @@ func _ready() -> void:
 	add_child(aura)
 	_load_model()
 	_make_bubble()
-	sword = Weapons.model("epee")
-	for hm in sword.find_children("*", "MeshInstance3D", true, false): (hm as MeshInstance3D).layers = 2
-	sword.top_level = true
-	add_child(sword)
 
 # charge le modèle du perso (perso_path) avec ses animations ; peut être rappelé pour changer de perso
 func _load_model() -> void:
@@ -283,7 +276,7 @@ func cur_item():
 	return inv[slot] if slot > 0 else null
 
 func wpn() -> Dictionary:
-	return Weapons.SWORD if slot == 0 else Weapons.stat(inv[slot])
+	return Weapons.stat(cur_item())      # {} : mains vides
 
 func reserve(a: String) -> float:
 	return INF if ammo_inf else float(ammo.get(a, 0))
@@ -296,7 +289,7 @@ func switch_slot(s: int) -> void:
 func next_slot(dir: int) -> void:
 	for k in range(1, 7):
 		var s := posmod(slot + dir * k, 6)
-		if s == 0 or inv[s] != null:
+		if s > 0 and inv[s] != null:
 			switch_slot(s)
 			return
 
@@ -336,13 +329,6 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	var w := wpn()
 	var it = cur_item()
 	if cd > 0 or reload_t > 0 or not w.has("dmg"): return false
-	if w.get("melee", false):
-		cd = 1.0 / w.rate
-		swing_t = 0.32
-		Sfx.at("sword", global_position + Vector3(0, 1.4, 0), -2.0)
-		var hh := _ray(o + d * t_min, d, w.range)
-		if hh: _apply_hit(hh, w.dmg, true)
-		return true
 	if it.mag <= 0:
 		start_reload()
 		return false
@@ -567,7 +553,6 @@ func _play(n: String, ts: float) -> void:
 	cur = n
 
 func _posture() -> String:
-	if slot == 0: return "s_"
 	var it = cur_item()
 	if it != null and it.t == "pistol": return "p_"
 	return ""
@@ -577,7 +562,6 @@ func animate(dt: float) -> void:
 	_beam_update(dt)
 	fire_t -= dt
 	hurt_t -= dt
-	swing_t -= dt
 	kick = maxf(0.0, kick - dt * 9.0)
 	bloom = maxf(0.0, bloom - dt * 2.2)
 	cd -= dt
@@ -645,12 +629,12 @@ func animate(dt: float) -> void:
 	_reload_anim()
 	_update_held()
 
-# posture de tir / coup d'épée sur le haut du corps, puis torsion et inclinaison vers la visée
+# posture de tir sur le haut du corps, puis torsion et inclinaison vers la visée
 func _upper_body(dt: float) -> void:
 	if not alive: return
 	if not _rl_cal: _calib_reload()
 	var w := wpn()
-	var gunh: bool = w.has("dmg") and not w.get("melee", false)
+	var gunh: bool = w.has("dmg")
 	var want := 1.0 if (gunh and alive and not holster and not building and (fire_t > 0 or aiming) and not cur.ends_with("fire")) else 0.0
 	up_w = lerpf(up_w, want, minf(1.0, dt * 12))
 	var pre := _posture()
@@ -658,11 +642,6 @@ func _upper_body(dt: float) -> void:
 	if up_w > 0.01:
 		var fa := "p_fire" if pre == "p_" else "fire"
 		if ap.has_animation(fa): _overlay(fa, fmod(up_t, ap.get_animation(fa).length), up_w)
-	var swing := slot == 0 and swing_t > -0.18
-	sw_w = lerpf(sw_w, 1.0 if swing else 0.0, minf(1.0, dt * 20))
-	if sw_w > 0.01 and ap.has_animation("s_attack"):
-		var a := ap.get_animation("s_attack")
-		_overlay("s_attack", clampf(1.0 - swing_t / 0.5, 0.0, 1.0) * a.length * 0.6 + a.length * 0.2, sw_w)
 	# torsion : le haut du corps regarde dans la direction de visée même si les jambes vont ailleurs
 	var spines := [bones.Spine, bones.Spine1, bones.Spine2]
 	var aim_turn := -tw if not holster else 0.0
@@ -892,21 +871,12 @@ func _update_held() -> void:
 	if gun and gun != want_gun: gun.visible = false
 	gun = want_gun
 	var show := alive and not building
-	var melee := slot == 0
-	sword.visible = show and melee
-	if gun: gun.visible = show and not melee and not holster
+	if gun: gun.visible = show and not holster
 	var rh := _hand("RightHand")
 	var lh := _grip_lh if _grip_lh != Vector3.ZERO else _hand("LeftHand")
 	var cp := cos(pitch)
 	var f := Vector3(sin(yaw) * cp, sin(pitch), cos(yaw) * cp)
-	if melee:
-		var t := 1.0 - swing_t / 0.32 if swing_t > 0 else -1.0
-		var kk := 0.0 if t < 0 else sin(t * PI / 2)
-		var a := yaw + (-0.25 if t < 0 else 1.1 - 2.3 * kk)
-		var el := 1.1 if t < 0 else 0.9 - 1.2 * kk
-		var dir := Vector3(sin(a) * cos(el), sin(el), cos(a) * cos(el))
-		sword.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true), rh)
-	elif gun and gun.visible:
+	if gun and gun.visible:
 		var aim_dir := ((lh - rh).normalized() * 0.45 + f).normalized()
 		var dir := aim_dir
 		# hors visée / tir : l arme suit l avant-bras (coude -> main), poignet un peu cassé vers l avant

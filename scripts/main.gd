@@ -580,7 +580,7 @@ func _process(_dt: float) -> void:
 	var pads := Input.get_connected_joypads()
 	var pad_txt := "🎮 Manette : " + (Input.get_joy_name(pads[0]) if pads.size() else "aucune (appuie sur un bouton)")
 	hud.text = "ROBOT ARENA — Godot (carte " + ("Lune" if Mars.lune() else "Mars") + " · affrontement contre les robots)\n" + pad_txt + \
-		"\nStick gauche bouger · stick droit caméra · ✕ sauter · L3 courir · R3 s'accroupir\nR2 tirer · L2 viser · R1/L1 changer d'arme · □ recharger / utiliser · △ épée\n○ construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter · ↓ tout effacer · Créer / pavé tactile : carte\nClavier : ZQSD, souris (clique), Espace, Maj, Ctrl, E/A armes, R, F, B construction, X effacer, M carte · Échap / Options : pause"
+		"\nStick gauche bouger · stick droit caméra · ✕ sauter · L3 courir · R3 s'accroupir\nR2 tirer · L2 viser · R1/L1 changer d'arme · □ recharger / utiliser\n○ construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter · ↓ tout effacer · Créer / pavé tactile : carte\nClavier : ZQSD, souris (clique), Espace, Maj, Ctrl, E/A armes, R, B construction, X effacer, M carte · Échap / Options : pause"
 	var shot_now: bool = (frame == int(args.get("frames", "90")) if not args.has("secs") else Time.get_ticks_msec() / 1000.0 >= float(args["secs"]))
 	if args.has("shotlife"): shot_now = player.life_t >= float(args["shotlife"])   # test : temps de jeu du joueur
 	if args.has("shotcin"): shot_now = endgame != null and endgame.cin_t >= float(args["shotcin"])   # test : temps de la cinématique

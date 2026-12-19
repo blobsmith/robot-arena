@@ -1,5 +1,5 @@
 class_name Weapons
-# Caractéristiques des armes (identiques à la version JavaScript : TYPES, RAR, AMMO, SWORD) et modèles 3D.
+# Caractéristiques des armes (identiques à la version JavaScript : TYPES, RAR, AMMO) et modèles 3D.
 
 const RAR := [
 	{"n": "Commune", "c": Color("b9b9b9"), "k": 1.0},
@@ -26,7 +26,6 @@ const TYPES := {
 	"laser": {"n": "Laser de drone", "dmg": 9, "hs": 1.0, "rate": 0.35, "mag": 5, "rel": 3.0, "sh": .0, "sa": 0.0, "range": 120, "ammo": "lou", "beam": true},
 	"minigun": {"n": "Minigun", "dmg": 18, "hs": 1.5, "rate": 12, "mag": 100, "rel": 4.5, "sh": .055, "sa": .04, "range": 180, "ammo": "moy", "auto": true},
 }
-const SWORD := {"n": "Épée", "melee": true, "dmg": 20, "rate": 1.8, "range": 3.3}
 
 static func new_weapon(t: String, r: int) -> Dictionary:
 	return {"t": t, "r": r, "mag": TYPES[t].mag}
@@ -109,20 +108,7 @@ static func model(k: String) -> Node3D:
 		var mesh: Mesh = load("res://assets/armes/" + k + ".obj")
 		var m := StandardMaterial3D.new()
 		var inf: Dictionary = info()[k]
-		if k == "epee":
-			var mp: Dictionary = inf.maps
-			m.albedo_texture = _tex(mp.map)
-			m.normal_enabled = true
-			m.normal_texture = _tex(mp.normalMap)
-			m.metallic = 1.0
-			m.metallic_texture = _tex(mp.metalRough)
-			m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			m.roughness_texture = _tex(mp.metalRough)
-			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			m.emission_enabled = true
-			m.emission_texture = _tex(mp.emissiveMap)
-			m.emission_energy_multiplier = 1.4
-		elif k == "mg":
+		if k == "mg":
 			var mp: Dictionary = inf.maps
 			m.albedo_texture = _tex(mp.map)
 			m.normal_enabled = true
@@ -142,11 +128,10 @@ static func model(k: String) -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _meshes[k]
 	g.add_child(mi)
-	if k != "epee":
-		var tip: Array = info()[k].tip
-		var fl := Flash.new()
-		fl.position = Vector3(tip[0], tip[1], tip[2])
-		fl.scale = Vector3.ONE * (0.6 if k == "pistol" else (1.3 if k in ["minigun", "sniper"] else 1.0))
-		fl.name = "Flash"
-		g.add_child(fl)
+	var tip: Array = info()[k].tip
+	var fl := Flash.new()
+	fl.position = Vector3(tip[0], tip[1], tip[2])
+	fl.scale = Vector3.ONE * (0.6 if k == "pistol" else (1.3 if k in ["minigun", "sniper"] else 1.0))
+	fl.name = "Flash"
+	g.add_child(fl)
 	return g

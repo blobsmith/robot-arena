@@ -128,8 +128,6 @@ func _draw() -> void:
 			draw_circle(c, S.y * 0.42, Color(0, 0, 0, 0), false, 3)
 			draw_line(Vector2(c.x - S.y * .42, c.y), Vector2(c.x + S.y * .42, c.y), Color(0, 0, 0, .8), 2)
 			draw_line(Vector2(c.x, c.y - S.y * .42), Vector2(c.x, c.y + S.y * .42), Color(0, 0, 0, .8), 2)
-		elif w.get("melee", false):
-			draw_circle(c, 3, Color.WHITE)
 		else:
 			var sp: float = (w.sa if player.aiming else w.sh) + player.bloom * 0.01
 			var g := 6.0 + sp * S.y * 0.9
@@ -141,22 +139,22 @@ func _draw() -> void:
 		var col := Color("ffd23f") if hm_head else Color.WHITE
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw_line(c + d * 7, c + d * 15, col, 3)
-	# --- barre d'objets (en bas à droite) : épée + 5 emplacements
+	# --- barre d'objets (en bas à droite) : les deux armes
 	var bw := 104.0
 	var bh := 58.0
-	var x0 := S.x - 3 * (bw + 6) - 20
+	var x0 := S.x - 2 * (bw + 6) - 20
 	var y0 := S.y - bh - 24
 	if player.building:
 		_draw_build(font, S, bw, bh)
 		return
-	for i in 3:
-		var it = player.inv[i] if i > 0 else null
-		var r := Rect2(x0 + i * (bw + 6), y0, bw, bh)
-		var rar_col: Color = Color(.75, .75, .78) if i == 0 else (Weapons.RAR[it.r].c if it != null else Color(.3, .3, .32))
+	for i in range(1, Fighter.MAX_GUNS + 1):
+		var it = player.inv[i]
+		var r := Rect2(x0 + (i - 1) * (bw + 6), y0, bw, bh)
+		var rar_col: Color = Weapons.RAR[it.r].c if it != null else Color(.3, .3, .32)
 		draw_rect(r, Color(0, 0, 0, .45))
 		draw_rect(Rect2(r.position + Vector2(0, bh - 5), Vector2(bw, 5)), rar_col)
 		if i == player.slot: draw_rect(r.grow(2), Color("ffd23f"), false, 3)
-		var nm: String = "Épée" if i == 0 else (Weapons.TYPES[it.t].n if it != null else "")
+		var nm: String = Weapons.TYPES[it.t].n if it != null else ""
 		draw_string(font, r.position + Vector2(8, 20), nm, HORIZONTAL_ALIGNMENT_LEFT, bw - 12, 14, Color.WHITE)
 		if it != null:
 			var st := Weapons.stat(it)

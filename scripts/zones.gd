@@ -4,9 +4,9 @@ extends Node3D
 #   Base Arès (centre)      : modules d'habitation reliés, dôme-serre, hangar, champ de panneaux solaires,
 #                             conteneurs, réservoirs, mât de communication
 #   Pas de Tir (sud-ouest)  : dalle de béton, fusée sur son socle, tour de lancement, sphères de carburant, projecteurs
-#   Mine de Fer (nord)      : fosse en gradins, derrick de forage, convoyeur, usine de traitement, tas de minerai, camion
-#   Cratère Rouge (sud)     : rover d'exploration au fond du cratère
-#   Mer de Dunes (nord-ouest) : capsule écrasée, parachute, débris
+#   Mine de Fer (nord)      : fosse en gradins, derrick de forage, convoyeur, usine de traitement, tas de minerai, camion (MineTruck)
+#   Cratère Rouge (sud)     : le rover y attend (voir Endgame), rien d autre pour ne pas gêner son départ
+#   Mer de Dunes (nord-ouest) : capsule écrasée, parachute, débris (CrashCapsule)
 
 var mars: Mars
 var _mats := {}
@@ -22,12 +22,12 @@ func _ready() -> void:
 	_base_ares()
 	_pas_de_tir()
 	_mine()
-	_cratere_rouge()
 	_mer_de_dunes()
 	_dress()
 
 # textures peintes sur les bâtiments
 func _dress() -> void:
+	BuildingSkin.add_probe(self, Vector3(0, gy(0, 0) + 9.0, 0))
 	for h in habs: BuildingSkin.dress("habitat", h)
 	BuildingSkin.dress("hangar", self, Vector3(24, 20, 9.5))
 	BuildingSkin.dress("serre", self, Vector3(-2, 34, 4), true)
@@ -35,6 +35,7 @@ func _dress() -> void:
 	for i in 3: BuildingSkin.dress("reservoir", self, Vector3(-14 + i * 4.0, -26, 1))
 	for p: Vector3 in CONT: BuildingSkin.dress("conteneur", self, Vector3(p.x, p.z, 0.5))
 	for i in 2: BuildingSkin.dress("sphere_carburant", self, Vector3(Mars.PAD.x - 22.8, Mars.PAD.y - 20 + i * 8.0, 1))
+	BuildingSkin.wear(self, _mats)      # et l usure sur tout le reste (rampes, barres, tuyaux, derrick...)
 
 # ---------------- outils
 func mat(key: String, c: Color, rough := 0.6, metal := 0.0, emit := 0.0, alpha := 1.0) -> StandardMaterial3D:
@@ -489,10 +490,11 @@ func _mine() -> void:
 	part(box(Vector3(2.0, 1.4, 2.0)), orange(), dc + Vector3(0, 1.2, 0))
 	part(sphere(0.3), lamp(Color("ffb02e")), dc + Vector3(0, 16.3, 0), Vector3.ZERO, "none")
 	# tas de minerai sombre
-	var ore := mat("ore", Color("3a1f16"), 0.9, 0.35)
+	var hs := 11
 	for p: Vector3 in [Vector3(-7, 0, 5), Vector3(6, 0, -6), Vector3(-5, 0, -7)]:
 		var q := dc + p
-		part(cyl(0.0, 2.2, 10, 3.2), ore, Vector3(q.x, gy(q.x, q.z) + 1.0, q.z))
+		part(HardSurface.heap(3.2, 2.1, hs), HardSurface.ore_material(), Vector3(q.x, gy(q.x, q.z), q.z))
+		hs += 1
 	# convoyeur incliné : du fond de la fosse jusqu'à l'usine (on peut marcher dessus)
 	var a := dc + Vector3(4.0, 1.4, 0)
 	var b := Vector3(c.x + 30.0, g + 6.0, c.y)
@@ -520,91 +522,23 @@ func _mine() -> void:
 	_truck(Vector3(c.x - 24, gy(c.x - 24, c.y + 8), c.y + 8), 0.8)
 
 func _truck(p: Vector3, yaw: float) -> void:
-	var root := StaticBody3D.new()
-	root.position = p
-	root.rotation.y = yaw
-	add_child(root)
-	var y := mat("yellow", Color("e0a526"), 0.5, 0.3)
-	_sub(root, box(Vector3(3.6, 1.0, 7.0)), dark(), Vector3(0, 1.8, 0))
-	_sub(root, box(Vector3(3.8, 2.2, 4.6)), y, Vector3(0, 3.3, -1.0), Vector3(-0.08, 0, 0))   # benne
-	_sub(root, box(Vector3(3.0, 2.0, 1.8)), y, Vector3(0, 3.2, 2.4))                        # cabine
-	_sub(root, box(Vector3(2.4, 0.8, 0.05)), lamp(Color("9fd8ff")), Vector3(0, 3.6, 3.31))
-	for sx: float in [-1.0, 1.0]:
-		for z: float in [-2.3, 2.3]:
-			_sub(root, cyl(1.1, 0.9, 18), mat("tire", Color("6f6a64"), 0.7, 0.6), Vector3(sx * 1.9, 1.1, z), Vector3(0, 0, PI / 2))
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(4.6, 4.4, 7.2)
-	cs.shape = bs
-	cs.position.y = 2.3
-	root.add_child(cs)
-
-# ================= CRATÈRE ROUGE =================
-func _cratere_rouge() -> void:
-	var c := Vector2(20, -130)
-	# instruments laissés sur place
-	for k in 3:
-		var a := k * 2.1
-		var p := Vector3(c.x + cos(a) * 7, 0, c.y + sin(a) * 7)
-		p.y = gy(p.x, p.z)
-		beam(p, p + Vector3(0, 1.4, 0), 0.08, metal())
-		part(box(Vector3(0.6, 0.35, 0.6)), white(), p + Vector3(0, 1.55, 0))
-		part(sphere(0.09), lamp(Color("6fd3ff")), p + Vector3(0, 1.8, 0), Vector3.ZERO, "none")
+	var t := MineTruck.new()
+	# posé sur la pente : sol mesuré sous les quatre roues, pneus à peine enfoncés
+	var b := Basis(Vector3.UP, yaw)
+	var h := []
+	for w: Vector3 in [Vector3(-1.8, 0, -2.1), Vector3(1.8, 0, -2.1), Vector3(-1.8, 0, 2.35), Vector3(1.8, 0, 2.35)]:
+		var q := p + b * w
+		h.append(gy(q.x, q.z))
+	var ax := Vector3(3.6, (h[1] + h[3] - h[0] - h[2]) / 2.0, 0).normalized()
+	var az := Vector3(0, (h[2] + h[3] - h[0] - h[1]) / 2.0, 4.45)
+	var up := az.cross(ax).normalized()
+	t.basis = b * Basis(ax, up, ax.cross(up))
+	t.position = Vector3(p.x, (h[0] + h[1] + h[2] + h[3]) / 4.0 - 0.08, p.z)
+	add_child(t)
 
 # ================= MER DE DUNES : capsule écrasée =================
 func _mer_de_dunes() -> void:
-	var c := Vector3(-120, 0, 105)
-	c.y = gy(c.x, c.z)
-	var tilt := Vector3(0.6, 0.8, 0.25)
-	var cap := part(cyl(1.3, 3.6, 28, 2.7), mat("capsule", Color("d9d4c7"), 0.6, 0.3), c + Vector3(0, 1.0, 0), tilt)
-	var hs := part(cyl(2.8, 0.5, 28), mat("heatshield", Color("2a2220"), 0.95), Vector3.ZERO, Vector3.ZERO, "none")
-	hs.reparent(cap, false)
-	hs.position = Vector3(0, -2.0, 0)
-	var win := part(cyl(0.3, 0.1, 16), lamp(Color("ffcf8a")), Vector3.ZERO, Vector3.ZERO, "none")
-	win.reparent(cap, false)
-	win.position = Vector3(0, 0.6, 1.92)
-	win.rotation = Vector3(PI / 2 + 0.33, 0, 0)
-	# parachute déployé sur le sable (tissu ondulé, rayures orange et blanches)
-	var pw := 18
-	var ph := 12
-	var v := PackedVector3Array()
-	var cols := PackedColorArray()
-	var idx := PackedInt32Array()
-	var org := c + Vector3(6, 0, 4)
-	for j in ph + 1:
-		for i in pw + 1:
-			var x := org.x + i * 0.9
-			var z := org.z + j * 0.9 + sin(i * 0.7) * 0.6
-			var y := gy(x, z) + 0.12 + 0.25 * sin(i * 1.3 + j * 0.9) * sin(j * 0.6)
-			v.append(Vector3(x, y, z))
-			cols.append(Color("e2692a") if (i / 3) % 2 == 0 else Color("efe9df"))
-	for j in ph:
-		for i in pw:
-			var a := j * (pw + 1) + i
-			idx.append_array([a, a + 1, a + pw + 1, a + 1, a + pw + 2, a + pw + 1])
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_COLOR] = cols
-	arr[Mesh.ARRAY_INDEX] = idx
-	var st := SurfaceTool.new()
-	st.create_from_arrays(arr)
-	st.generate_normals()
-	var cloth := StandardMaterial3D.new()
-	cloth.vertex_color_use_as_albedo = true
-	cloth.roughness = 0.9
-	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var cm := MeshInstance3D.new()
-	cm.mesh = st.commit()
-	cm.material_override = cloth
-	add_child(cm)
-	# suspentes entre la capsule et le parachute
-	for k in 5:
-		beam(c + Vector3(0.5, 2.6, 0.6), org + Vector3(0.2, gy(org.x, org.z + k * 2.5) - org.y + 0.2, k * 2.5), 0.03, mat("rope", Color("d8d0c0"), 0.9), false)
-	# débris
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	for k in 10:
-		var p := c + Vector3(rng.randf_range(-14, 6), 0, rng.randf_range(-12, -2))
-		p.y = gy(p.x, p.z) + 0.1
-		part(box(Vector3(rng.randf_range(0.4, 1.6), 0.08, rng.randf_range(0.3, 1.0))), metal() if k % 2 else mat("capsule", Color("d9d4c7"), 0.6, 0.3), p, Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4)), "none")
+	var w := CrashCapsule.new()
+	w.zones = self
+	w.position = Vector3(-120, gy(-120, 105), 105)
+	add_child(w)

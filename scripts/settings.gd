@@ -1,7 +1,7 @@
 extends Node
 # Réglages et commandes (chargé automatiquement au démarrage, accessible partout sous le nom « Settings »)
 # Boutons identiques à la version JavaScript (disposition proche de « Builder Pro ») :
-# ✕ sauter · L3 courir · R3 s'accroupir · R2 tirer · L2 viser · R1/L1 objet suivant/précédent · □ recharger · △ épée
+# ✕ sauter · L3 courir · R3 s'accroupir · R2 tirer · L2 viser · R1/L1 objet suivant/précédent · □ recharger
 # ○ mode construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter l'escalier · ↓ tout effacer (entraînement)
 
 var sens_h := 5.0
@@ -124,7 +124,6 @@ func _ready() -> void:
 	_bind("next", [JOY_BUTTON_RIGHT_SHOULDER], [KEY_E])
 	_bind("prev", [JOY_BUTTON_LEFT_SHOULDER], [KEY_Q])
 	_bind("reload", [JOY_BUTTON_X], [KEY_R])
-	_bind("pick", [JOY_BUTTON_Y], [KEY_F])
 	_bind("build", [JOY_BUTTON_B], [KEY_B])
 	_bind("reset", [JOY_BUTTON_DPAD_DOWN], [KEY_X])
 	_bind("map", [JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD], [KEY_M])

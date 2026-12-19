@@ -292,6 +292,7 @@ func _apply_sky() -> void:
 	var e: Environment = env.env
 	e.fog_light_color = (lk.fog as Color).lerp(Color("4a5f9a"), smoothstep(0.0, 0.5, n)).lerp(Color("1a2448"), smoothstep(0.5, 1.0, n))
 	e.ambient_light_energy = lerpf(lk.amb, 0.3 if Mars.lune() else 0.5, n)
+	for p in get_tree().get_nodes_in_group("reflets"): (p as ReflectionProbe).intensity = lerpf(1.0, 0.08, n)
 	var sun: DirectionalLight3D = env.sun
 	sun.light_energy = lerpf(lk.sun_e, 0.22, n)
 	sun.light_color = (lk.sun as Color).lerp(Color("8fa8ff"), n)

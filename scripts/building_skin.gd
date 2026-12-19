@@ -11,6 +11,20 @@ const SKIP := ["shield_station.gd", "spawn_dome.gd", "pickup.gd", "cold.gd"]
 static var _uv: BuildingUV
 static var _mats := {}
 static var _meshes := {}
+static var _noise: NoiseTexture2D
+const LAYER := 16                    # couche des bâtiments : la sonde de reflets ne sert qu à eux
+
+# ce que les bâtiments reflètent : le paysage photographié une fois au début (le ciel lunaire est noir, il ne renvoie rien)
+static func add_probe(parent: Node3D, pos: Vector3) -> void:
+	var p := ReflectionProbe.new()
+	p.size = Vector3(420, 260, 420)
+	p.max_distance = 400.0
+	p.update_mode = ReflectionProbe.UPDATE_ONCE
+	p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	p.reflection_mask = LAYER
+	p.position = pos
+	p.add_to_group("reflets")   # baissés la nuit par Cold : la photo est prise de jour
+	parent.add_child(p)
 
 # pièces d un bâtiment. around : (x, z, rayon) quand elles sont rangées en vrac dans root ; glass : avec les vitres
 static func pieces(root: Node3D, around = null, glass := false) -> Array[MeshInstance3D]:
@@ -53,6 +67,7 @@ static func dress(nom: String, root: Node3D, around = null, glass := false) -> v
 			continue
 		l[i].mesh = am
 		l[i].material_override = _material(nom, m)
+		l[i].layers |= LAYER
 
 static func _mesh(key: String, src: Mesh, uv: PackedVector2Array) -> ArrayMesh:
 	var a := src.surface_get_arrays(0)
@@ -73,32 +88,81 @@ static func _mesh(key: String, src: Mesh, uv: PackedVector2Array) -> ArrayMesh:
 	_meshes[key] = st.commit()
 	return _meshes[key]
 
-static func _material(nom: String, src: StandardMaterial3D) -> StandardMaterial3D:
+static func _material(nom: String, src: StandardMaterial3D) -> Material:
 	var glass := src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
 	var key := "%s%d%s" % [nom, src.cull_mode, glass]
 	if _mats.has(key): return _mats[key]
+	_mats[key] = _glass(nom) if glass else _paint(nom, src.cull_mode == BaseMaterial3D.CULL_DISABLED)
+	return _mats[key]
+
+static func _make_noise() -> void:
+	if _noise == null:
+		_noise = NoiseTexture2D.new()
+		_noise.width = 512
+		_noise.height = 512
+		_noise.seamless = true
+		_noise.generate_mipmaps = true
+		var n := FastNoiseLite.new()
+		n.seed = 21
+		n.frequency = 0.014
+		n.fractal_octaves = 5
+		_noise.noise = n
+
+# pièces de couleur unie (sans place dans une texture) : usure, poussière et reflets, en gardant leur couleur
+static func wear(root: Node3D, mats: Dictionary) -> void:
+	var done := {}
+	for k: String in mats:
+		var s: StandardMaterial3D = mats[k]
+		if s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or k in ["concrete", "rope", "belt"]: continue
+		done[s] = worn(s.albedo_color, s.metallic, s.roughness, 0.8, 0.6)
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if not done.has(mi.material_override): continue
+		mi.material_override = done[mi.material_override]
+		mi.layers |= LAYER
+
+static func worn(c: Color, metal: float, rough: float, chips: float, dust: float) -> ShaderMaterial:
+	var key := "usure%s%.2f%.2f%.2f%.2f" % [c.to_html(), metal, rough, chips, dust]
+	if _mats.has(key): return _mats[key]
+	_make_noise()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/wear.gdshader")
+	m.set_shader_parameter("teinte", c)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("rugosite", rough)
+	m.set_shader_parameter("ecaille", chips)
+	m.set_shader_parameter("poussiereux", dust)
+	m.set_shader_parameter("bruit", _noise)
+	m.set_shader_parameter("poussiere", Color("8d8d90") if Mars.lune() else Color("b0714a"))
+	_mats[key] = m
+	return m
+
+static func _paint(nom: String, two_sided: bool) -> ShaderMaterial:
+	_make_noise()
+	var sh: Shader = load("res://shaders/building_skin.gdshader")
+	if two_sided:
+		if not _mats.has("2faces"):
+			var d := Shader.new()
+			d.code = sh.code.replace("render_mode cull_back", "render_mode cull_disabled")
+			_mats["2faces"] = d
+		sh = _mats["2faces"]
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("couleur", load(DIR + nom + "_couleur.jpg"))
+	m.set_shader_parameter("relief", load(DIR + nom + "_relief.jpg"))
+	m.set_shader_parameter("matiere", load(DIR + nom + "_matiere.jpg"))     # rouge : ombre des creux, vert : rugosité, bleu : métal
+	m.set_shader_parameter("lumieres", load(DIR + nom + "_lumieres.png"))
+	m.set_shader_parameter("bruit", _noise)
+	m.set_shader_parameter("poussiere", Color("8d8d90") if Mars.lune() else Color("b0714a"))
+	return m
+
+static func _glass(nom: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.cull_mode = src.cull_mode
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_texture = load(DIR + nom + "_couleur.jpg")
+	m.albedo_color = Color(0.8, 0.85, 0.9, 0.38)
 	m.normal_enabled = true
 	m.normal_texture = load(DIR + nom + "_relief.jpg")
-	var orm: Texture2D = load(DIR + nom + "_matiere.jpg")     # rouge : ombre des creux, vert : rugosité, bleu : métal
-	m.ao_enabled = true
-	m.ao_texture = orm
-	m.roughness = 1.0
-	m.roughness_texture = orm
-	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	m.metallic = 1.0
-	m.metallic_texture = orm
-	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-	if glass:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color.a = 0.45
-	else:
-		m.emission_enabled = true
-		m.emission = Color.BLACK
-		m.emission_texture = load(DIR + nom + "_lumieres.png")
-		m.emission_energy_multiplier = 1.5
-	_mats[key] = m
+	m.roughness = 0.07
+	m.metallic_specular = 0.8
 	return m

@@ -231,7 +231,7 @@ func _physics_process(dt: float) -> void:
 		reload_t = 0.0
 	if Input.is_action_just_pressed("reset") and mats == INF: Build.clear_owner("p")
 	var w := wpn()
-	var gunh: bool = w.has("dmg") and not w.get("melee", false)
+	var gunh: bool = w.has("dmg")
 	if building:
 		aiming = false
 		scoped = false
@@ -243,7 +243,6 @@ func _physics_process(dt: float) -> void:
 	else:
 		if Input.is_action_just_pressed("next"): next_slot(1)
 		if Input.is_action_just_pressed("prev"): next_slot(-1)
-		if Input.is_action_just_pressed("pick"): switch_slot(0)
 		aiming = (_act("aim") or auto_aim) and gunh and reload_t <= 0
 		scoped = aiming and w.get("scope", false)
 		near_pick = null
@@ -272,8 +271,8 @@ func _physics_process(dt: float) -> void:
 			elif near_vehicle: near_vehicle.mount(self)
 			else: start_reload()
 	if not building and (_act("fire") or auto_fire):
-		if w.get("auto", false) or w.get("melee", false) or Input.is_action_just_pressed("fire") or auto_fire:
-			if shoot(cam.global_position, _aim_dir(), cam_t, aiming) and not w.get("melee", false):
+		if w.get("auto", false) or Input.is_action_just_pressed("fire") or auto_fire:
+			if shoot(cam.global_position, _aim_dir(), cam_t, aiming):
 				var big: bool = w.has("pel") or w.has("scope")
 				cam_kick += 0.035 if big else 0.009
 				pitch = clampf(pitch + (0.035 if w.has("pel") else 0.005), -1.45, 1.45)

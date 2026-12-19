@@ -74,6 +74,14 @@ func _cyl(parent: Node3D, r: float, h: float, m: Material, p: Vector3, rot := Ve
 	parent.add_child(mi)
 	return mi
 
+# enveloppe de collision (coque et roues) : arrête les tirs, les robots et la caméra, mais ne frotte pas sur le relief.
+# Le rover lui-même ne roule que sur une boîte et deux pare-chocs : tester aussi les roues coûtait jusqu à 20 ms par pas.
+class Shell extends AnimatableBody3D:
+	var rover: Buggy
+	func take_damage(dmg: float, melee := false) -> void: rover.take_damage(dmg, melee)
+
+var shell: Shell
+
 func _shape(size: Vector3, p: Vector3) -> CollisionShape3D:
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -81,20 +89,35 @@ func _shape(size: Vector3, p: Vector3) -> CollisionShape3D:
 	cs.shape = bs
 	cs.position = p
 	cs.set_meta("p", p)
-	add_child(cs)
+	shell.add_child(cs)
 	hull.append(cs)
 	return cs
 
 func _ready() -> void:
 	add_to_group("vehicles")
-	collision_layer = 1
+	collision_layer = 0        # invisible pour les autres : ils rencontrent l enveloppe
 	collision_mask = 1
+	shell = Shell.new()
+	shell.rover = self
+	shell.sync_to_physics = false
+	shell.collision_layer = 1
+	shell.collision_mask = 0
+	add_child(shell)
+	add_collision_exception_with(shell)
 	floor_snap_length = 0.8
 	floor_max_angle = deg_to_rad(50)
 	floor_block_on_wall = false
 	# appui au sol : une boîte courte, toujours à plat (le long châssis ne doit pas accrocher les bosses)
 	var foot := _shape(Vector3(2.2, 1.1, 3.3), Vector3(0, 0.62, 0))
 	hull.erase(foot)
+	add_child(foot.duplicate())
+	for s: float in [-1.0, 1.0]:      # pare-chocs : murs et gros rochers
+		var pc := CollisionShape3D.new()
+		var ps := SphereShape3D.new()
+		ps.radius = 0.9
+		pc.shape = ps
+		pc.position = Vector3(0, 2.1, s * 3.8)
+		add_child(pc)
 	# coque : suit l'inclinaison de la caisse
 	_shape(Vector3(2.7, 0.9, 9.2), Vector3(0, 1.75, 0))          # châssis et habitacle
 	_shape(Vector3(2.7, 1.7, 4.2), Vector3(0, 2.6, -2.45))       # module cargo
@@ -116,7 +139,7 @@ func _ready() -> void:
 			sp.radius = 0.5
 			ws.shape = sp
 			ws.position = mi.position
-			add_child(ws)
+			shell.add_child(ws)
 			wheel_shapes.append(ws)
 	var dark := _mat(Color("2b2d31"), 0.5, 0.7)
 	# phares
@@ -174,9 +197,8 @@ func mount(p: Player) -> void:
 	if not can_ride(p): return
 	rider = p
 	p.riding = self
-	p.ride_rid = get_rid()
-	p.add_collision_exception_with(self)
-	add_collision_exception_with(p)
+	p.ride_rid = shell.get_rid()
+	p.add_collision_exception_with(shell)
 	arrived = false
 	Sfx.at("beep", global_position + Vector3.UP, -4.0, 1.3, 5.0)
 
@@ -194,8 +216,7 @@ func dismount() -> void:
 	p.face_lock = false
 	get_tree().create_timer(0.4, false).timeout.connect(func() -> void:
 		if is_instance_valid(p) and p.riding != self:
-			p.remove_collision_exception_with(self)
-			remove_collision_exception_with(p))
+			p.remove_collision_exception_with(shell))
 
 # position du joueur assis : son bassin posé sur le coussin , quelle que soit sa taille
 const SEAT_Y := 2.37      # dessus du coussin (repère du châssis)
@@ -280,7 +301,7 @@ func _avoid() -> float:
 		var a: float = heading + k * 0.3
 		var o := global_position + Vector3(0, 1.2, 0) + side * k * 1.6
 		var d := Vector3(sin(a), 0, cos(a))
-		var q := PhysicsRayQueryParameters3D.create(o, o + d * far, 1, [get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(o, o + d * far, 1, [shell.get_rid()])
 		var hh := space.intersect_ray(q)
 		if hh and (hh.normal as Vector3).y < 0.55 and not (hh.collider is Fighter):
 			var w := clampf(1.0 - (o.distance_to(hh.position) - HALF) / (far - HALF), 0.0, 1.0)
@@ -288,7 +309,7 @@ func _avoid() -> float:
 	return clampf(steer, -1.0, 1.0)
 
 func _ground(g: Vector3) -> float:
-	var q := PhysicsRayQueryParameters3D.create(Vector3(g.x, global_position.y + 3.0, g.z), Vector3(g.x, global_position.y - 4.0, g.z), 1, [get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(Vector3(g.x, global_position.y + 3.0, g.z), Vector3(g.x, global_position.y - 4.0, g.z), 1, [shell.get_rid()])
 	var hh := get_world_3d().direct_space_state.intersect_ray(q)
 	return hh.position.y if hh else global_position.y
 
