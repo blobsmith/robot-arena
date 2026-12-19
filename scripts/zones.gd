@@ -299,7 +299,7 @@ func _tube_mesh(r: float, z0: float, z1: float, a0: float, a1: float, inward: bo
 			n.append(-d if inward else d)
 	for k in seg:
 		var i := k * 2
-		idx.append_array([i, i + 2, i + 1, i + 1, i + 2, i + 3])
+		idx.append_array([i, i + 2, i + 1, i + 1, i + 2, i + 3] if inward else [i, i + 1, i + 2, i + 1, i + 3, i + 2])   # face visible du côté de la normale
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
@@ -373,7 +373,7 @@ func _hangar(c: Vector3) -> void:
 			n.append(d)
 	for k in seg:
 		var i := k * 2
-		idx.append_array([i, i + 2, i + 1, i + 1, i + 2, i + 3])
+		idx.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v

@@ -38,6 +38,12 @@ var warm := true                 # près d une source de chaleur (nuit martienne
 var frost := 0.0                 # givre 0..1 (à 1 : le froid fait des dégâts)
 var last_cause := ""            # cause des derniers dégâts sans attaquant (froid, météorite)
 var headlight: SpotLight3D
+var aura: OmniLight3D          # lumière autour du robot : verte (joueur), rouge (ennemis), bleue pour celui qui porte la boîte
+var has_box := false
+var _aura_t := randf() * TAU
+const AURA_BOX := Color(0.25, 0.55, 1.0)
+const AURA_PLAYER := Color(0.2, 1.0, 0.35)
+const AURA_ENEMY := Color(1.0, 0.12, 0.08)
 var err := 0.0                   # imprécision ajoutée (bots)
 var h := H_STAND
 var tw := 0.0
@@ -105,6 +111,14 @@ func _ready() -> void:
 	headlight.spot_angle = 28.0
 	headlight.top_level = true
 	add_child(headlight)
+	aura = OmniLight3D.new()
+	aura.light_color = AURA_PLAYER if self is Player else AURA_ENEMY
+	aura.omni_range = 5.0
+	aura.position.y = h_stand * 0.6
+	aura.distance_fade_enabled = true   # trop loin pour se voir : la lumière est coupée
+	aura.distance_fade_begin = 70.0
+	aura.distance_fade_length = 20.0
+	add_child(aura)
 	_load_model()
 	_make_bubble()
 	sword = Weapons.model("epee")
@@ -613,6 +627,11 @@ func animate(dt: float) -> void:
 		# le corps penche avec le buggy : rotation autour du bassin (qui reste sur le coussin)
 		var piv := to_local(sk.global_transform * sk.get_bone_global_pose(bones.Hips).origin)
 		model.transform = Transform3D(seat_tilt, piv) * Transform3D(Basis(), -piv) * model.transform
+	# lumière du robot : elle palpite, et passe au bleu avec la boîte
+	_aura_t += dt
+	aura.visible = alive
+	aura.light_energy = 3.0 + 0.8 * sin(_aura_t * 4.0)
+	aura.light_color = aura.light_color.lerp(AURA_BOX if has_box else (AURA_PLAYER if self is Player else AURA_ENEMY), minf(1.0, dt * 5.0))
 	# phares la nuit
 	var cd_ := get_tree().get_first_node_in_group("cold")
 	var nt: float = cd_.get("night") if cd_ else 0.0

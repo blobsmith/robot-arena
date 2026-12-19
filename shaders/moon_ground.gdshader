@@ -1,22 +1,19 @@
 shader_type spatial;
-// Sol lunaire : poussière sur le plat, rocaille par plaques et sur les pentes (textures de assets/sols/lune).
+// Sol lunaire : une seule rocaille sur tout le terrain (textures 8192 de assets/sols/lune), posée deux fois
+// avec des angles différents et mélangée par plaques pour que la répétition ne se voie pas.
 render_mode diffuse_burley;
 
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
-uniform sampler2D dust_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D dust_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float dust_m = 17.0;    // mètres couverts par une répétition
-uniform float rock_m = 11.0;
+uniform float rock_m = 22.0;    // mètres couverts par une répétition
 uniform float gain = 1.3;       // clarté
-uniform float dust_gain = 0.74; // poussière ramenée près de la teinte de la rocaille
 uniform float bleu = 0.35;      // part gardée de la teinte bleutée des images (0 = gris neutre)
 uniform vec2 lake_c;
 uniform float lake_r;
 uniform float lake_y;
 
-const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));   // rocaille tournée de 37° : les deux quadrillages ne s'alignent pas
+const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));   // seconde pose tournée de 37° : les deux quadrillages ne s'alignent pas
 
 varying vec3 wp;
 varying vec3 wn;
@@ -38,15 +35,15 @@ void fragment() {
 	float n2 = texture(detail, wp.xz * 0.09).r;
 	bool wall = n.y < 0.62;                 // pente raide : image projetée de côté, sinon elle s'étire
 	bool sx = abs(n.x) > abs(n.z);
-	vec2 duv = wp.xz / dust_m;
-	vec2 ruv = wall ? vec2(sx ? wp.z : wp.x, -wp.y) / rock_m : TURN * wp.xz / rock_m;
-	float rocky = clamp(smoothstep(0.34, 0.62, n2 * 0.45 + n1 * 0.55) + smoothstep(0.08, 0.26, 1.0 - n.y), 0.0, 1.0);
+	vec2 p = (wall ? vec2(sx ? wp.z : wp.x, -wp.y) : wp.xz) / rock_m;
+	vec2 q = TURN * p + vec2(0.37, 0.61);
 
-	vec3 dc = texture(dust_c, duv).rgb * dust_gain;
-	vec3 rc = texture(rock_c, ruv).rgb;
-	// la poussière remplit d'abord les creux (sombres) de la rocaille
-	rocky = smoothstep(0.05, 0.95, rocky + (dot(rc, vec3(0.333)) - 0.2) * 1.5 * (1.0 - abs(rocky * 2.0 - 1.0)));
-	vec3 c = mix(dc, rc, rocky) * gain * (0.75 + 0.5 * n1);
+	vec3 ca = texture(rock_c, p).rgb;
+	vec3 cb = texture(rock_c, q).rgb;
+	// passage d'une pose à l'autre : les pierres claires (hautes) de l'une recouvrent les creux de l'autre
+	float k = smoothstep(0.35, 0.65, n1 * 0.6 + n2 * 0.4 + (dot(cb - ca, vec3(0.333))) * 0.8);
+	vec3 rc = mix(ca, cb, k);
+	vec3 c = rc * gain * (0.75 + 0.5 * n1);
 	c = mix(vec3(dot(c, vec3(0.3, 0.5, 0.2))), c, bleu);
 
 	// givre autour du lac gelé
@@ -54,15 +51,9 @@ void fragment() {
 	float frost = (1.0 - smoothstep(0.98, 1.2 + n2 * 0.45, d)) * smoothstep(0.55, 0.85, n.y) * smoothstep(0.1, 0.3, rc.g) * 0.8;
 	ALBEDO = mix(c, vec3(0.8, 0.82, 0.85), frost);
 
-	vec2 dr = relief(texture(dust_n, duv).rgb);
-	vec2 rr = relief(texture(rock_n, ruv).rgb);
-	vec3 t = vec3(dr.x, 0.0, dr.y) * (1.0 - rocky);
-	if (wall) {
-		t += (sx ? vec3(0.0, -rr.y, rr.x) : vec3(rr.x, -rr.y, 0.0)) * rocky;
-	} else {
-		vec2 w = rr * TURN;                 // rotation inverse
-		t += vec3(w.x, 0.0, w.y) * rocky * 1.2;
-	}
+	// relief des deux poses, la seconde ramenée par la rotation inverse
+	vec2 w = mix(relief(texture(rock_n, p).rgb), relief(texture(rock_n, q).rgb) * TURN, k) * 1.2;
+	vec3 t = wall ? (sx ? vec3(0.0, -w.y, w.x) : vec3(w.x, -w.y, 0.0)) : vec3(w.x, 0.0, w.y);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + t), 0.0)).xyz);
 	ROUGHNESS = mix(0.97, 0.6, frost);
 	SPECULAR = 0.2;

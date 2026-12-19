@@ -4,6 +4,8 @@ shader_type spatial;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cells : filter_linear_mipmap, repeat_enable;
 
+uniform vec3 dust_col = vec3(0.72, 0.5, 0.34);   // poussière du sol (ocre sur Mars, grise sur la Lune)
+
 varying vec3 wp;
 
 void vertex() {
@@ -20,7 +22,7 @@ void fragment() {
 	vec3 white = vec3(0.80, 0.87, 0.92);
 	vec3 col = mix(deep, white, smoothstep(0.35, 0.8, n + (n2 - 0.5) * 0.4));
 	float dust = smoothstep(0.62, 0.85, n2) * 0.45;
-	col = mix(col, vec3(0.72, 0.5, 0.34), dust);
+	col = mix(col, dust_col, dust);
 	col = mix(col, vec3(0.95, 0.97, 1.0), clamp(crack, 0.0, 1.0) * 0.85);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.05, 0.45, max(dust * 1.6, smoothstep(0.5, 0.9, n)));

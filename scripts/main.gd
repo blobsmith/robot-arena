@@ -19,6 +19,10 @@ var modules: Array[SpawnModule] = []
 func gy(x: float, z: float) -> float:
 	return mars.ground_y(x, z) if mars else 0.0
 
+# tout objet ajouté à la partie reçoit la lumière de la même façon (une image plus tard : sa matière est alors posée)
+func _star_lit(n: Node) -> void:
+	if n is GeometryInstance3D and n.get_viewport() == get_viewport(): Mars.star_lit.call_deferred(n.get_instance_id())
+
 func _ready() -> void:
 	process_priority = 100
 	Build.reset()   # constructions de la partie précédente (elles ne sont pas dans la scène)
@@ -29,6 +33,7 @@ func _ready() -> void:
 		_environment()
 		_test_ground()
 	else:
+		if Mars.lune(): get_tree().node_added.connect(_star_lit)
 		env = Mars.environment(self)
 		mars = Mars.new()
 		add_child(mars)

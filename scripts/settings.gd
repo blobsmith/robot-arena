@@ -63,7 +63,10 @@ func set_perso(i: int) -> void:
 # ---------------- graphismes (menu de départ ou menu pause, gardés sur chaque ordinateur)
 const QUAL_NAMES := ["Bas", "Moyen", "Élevé"]
 const Q_SCALE := [0.67, 0.85, 1.0]       # résolution de la 3D (les textes et le HUD restent nets)
-const Q_SHADOW := [2048, 2048, 4096]     # finesse des ombres du soleil
+const Q_SHADOW := [4096, 4096, 8192]     # finesse des ombres du soleil
+const Q_FILTER := [RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH]
+const Q_SUN := [0.0, 0.35, 0.35]         # taille du soleil (degrés) : ombre nette au contact, à peine adoucie au loin
+const Q_SPLITS := [[0.22, 0.3, 0.5], [0.06, 0.17, 0.42], [0.06, 0.17, 0.42]]   # plus de finesse près du joueur
 const Q_SHADOW_DIST := [70.0, 110.0, 140.0]
 var quality := 2
 
@@ -87,7 +90,7 @@ func apply_quality() -> void:
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	RenderingServer.directional_shadow_atlas_set_size(Q_SHADOW[quality], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if quality == 0 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.directional_soft_shadow_filter_set_quality(Q_FILTER[quality])
 	var env := vp.world_3d.environment
 	if env:
 		env.ssr_enabled = quality == 2     # reflets
@@ -95,6 +98,11 @@ func apply_quality() -> void:
 	for s in get_tree().get_nodes_in_group("soleil"):
 		var sun := s as DirectionalLight3D
 		sun.directional_shadow_max_distance = Q_SHADOW_DIST[quality]
+		sun.light_angular_distance = Q_SUN[quality]
+		sun.shadow_normal_bias = 1.0
+		sun.directional_shadow_split_1 = Q_SPLITS[quality][0]
+		sun.directional_shadow_split_2 = Q_SPLITS[quality][1]
+		sun.directional_shadow_split_3 = Q_SPLITS[quality][2]
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 
 func _ready() -> void:

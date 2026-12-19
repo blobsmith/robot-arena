@@ -1,6 +1,6 @@
 extends Node
 # Sons du jeu (chargé automatiquement sous le nom « Sfx »).
-# Tous les sons sont fabriqués ici par calcul (bruit filtré, sinus, enveloppes) : aucun fichier audio.
+# Les sons sont fabriqués ici par calcul (bruit filtré, sinus, enveloppes), sauf le fusil d assaut (assets/sons/tir_ar.wav).
 #   Sfx.at("ar", position)            son placé dans le monde (s atténue avec la distance)
 #   Sfx.ui("hitmarker")               son d interface (sans position)
 #   Sfx.attach("fire", noeud)         son en boucle qui suit un nœud (feu, drone…)
@@ -22,6 +22,9 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--dumpsfx"):   # test : exporte chaque son en .wav dans out/sons
 		DirAccess.make_dir_recursive_absolute("res://out/sons")
 		for k in lib: (lib[k] as AudioStreamWAV).save_to_wav("res://out/sons/" + k + ".wav")
+	var lim := AudioEffectHardLimiter.new()   # plusieurs tirs en même temps : pas de saturation
+	lim.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, lim)
 	for i in 40:
 		var p := AudioStreamPlayer3D.new()
 		p.max_distance = 220.0
@@ -138,7 +141,7 @@ func _make_all() -> void:
 	# armes
 	lib["pistol"] = _wav(_shot(0.3, 0.025, 160.0, 0.04, 6000.0, 0.08))
 	lib["smg"] = _wav(_shot(0.22, 0.018, 190.0, 0.03, 7000.0, 0.05))
-	lib["ar"] = _wav(_shot(0.38, 0.03, 130.0, 0.05, 5000.0, 0.12))
+	lib["ar"] = load("res://assets/sons/tir_ar.wav")
 	lib["mg"] = _wav(_shot(0.36, 0.03, 110.0, 0.05, 4200.0, 0.1))
 	lib["pump"] = _wav(_shot(0.6, 0.06, 75.0, 0.1, 3800.0, 0.2))
 	lib["sniper"] = _wav(_shot(1.1, 0.04, 90.0, 0.09, 8000.0, 0.4))

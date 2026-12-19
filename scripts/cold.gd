@@ -100,7 +100,7 @@ func _decal(pos: Vector3, r: float, tex: Texture2D, col: Color, emit := 1.0) -> 
 	d.texture_emission = tex
 	d.modulate = col
 	d.emission_energy = emit
-	d.cull_mask = 1
+	d.cull_mask = Mars.GROUND_LAYER
 	add_child(d)
 	return d
 
@@ -225,7 +225,7 @@ func _process(dt0: float) -> void:
 		if rf.name != "" and not Settings.has_night(): rf.end = maxf(rf.end, t + 30.0)   # sans nuit, les chauffages ne s arrêtent pas
 		var left: float = rf.end - t
 		var k := clampf(left / 25.0, 0.0, 1.0)
-		(rf.light as OmniLight3D).light_energy = 3.0 * k
+		(rf.light as OmniLight3D).light_energy = 3.0 * k * (lerpf(0.25, 1.0, night) if Mars.lune() else 1.0)   # en plein soleil, on la voit à peine
 		(rf.decal as Decal).modulate.a = 0.55 * k
 		if rf.has("mat"): (rf.mat as StandardMaterial3D).emission_energy_multiplier = 3.0 * k
 		if left <= 0:

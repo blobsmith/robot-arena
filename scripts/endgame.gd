@@ -3,7 +3,7 @@ extends Node3D
 # Fin de la partie :
 #   1. le code du coffre s'affiche sur l'écran de bord du rover (Cratère Rouge)
 #   2. on le saisit à la console du bunker (près de la Mine de Fer) : la grille du coffre s'ouvre
-#   3. on prend la boîte (elle disparaît, un halo bleu montre qui la porte ; elle tombe si on est détruit) ; le code de lancement est écrit dessus
+#   3. on prend la boîte (elle disparaît, la lumière du porteur devient bleue ; elle tombe si on est détruit) ; le code de lancement est écrit dessus
 #   4. à la console de la fusée (Pas de Tir) on saisit ce code : la soute s'ouvre
 #   5. on dépose la boîte : décollage (vu du sol, puis de loin, puis depuis la pointe de la fusée)
 
@@ -382,7 +382,6 @@ func _build_bunker() -> void:
 # boîte en verre : cadre métallique, filaments bleus lumineux qui ondulent à l intérieur
 var fil: Node3D
 var box_light: OmniLight3D
-var halo: OmniLight3D
 var _fil_mat: StandardMaterial3D
 
 func _make_box() -> Node3D:
@@ -456,12 +455,6 @@ func _make_box() -> Node3D:
 " + code_b, Vector3(sx * (W.x / 2 + 0.005), 0, 0), 22, Color(0.75, 0.92, 1.0))
 		l.rotation.y = sx * PI / 2
 		l.outline_size = 4
-	# halo bleu autour de celui qui porte la boîte
-	halo = OmniLight3D.new()
-	halo.light_color = Color(0.25, 0.55, 1.0)
-	halo.light_energy = 0.0
-	halo.omni_range = 5.0
-	add_child(halo)
 	# colonne de lumière quand la boîte est tombée au sol
 	beacon = MeshInstance3D.new()
 	var cm := _cy(0.5, 120.0, 0.35, 16)
@@ -481,7 +474,7 @@ func _make_box() -> Node3D:
 	b.add_child(beacon)
 	return b
 
-# portée, la boîte ne se voit pas : seul le halo bleu autour du porteur montre qu il l a
+# portée, la boîte ne se voit pas : seule la lumière bleue du porteur montre qu il l a
 # (la colonne de lumière, enfant de la boîte, reste gérée à part)
 func _show_box(v: bool) -> void:
 	for c in box.get_children():
@@ -550,17 +543,13 @@ func _process(dt: float) -> void:
 	if dropped: box.rotation.y += dt * 0.8
 	# colonne de lumière bleue au-dessus de la boîte, visible de loin (sauf quand c est toi qui la portes)
 	beacon.visible = carrier != player and not done
-	# filaments qui ondulent, lumière qui palpite, halo bleu sur le porteur
+	# filaments qui ondulent, lumière qui palpite
 	_box_t += dt
 	_holo_anim(dt)
 	fil.rotation.x += dt * 0.9
 	_fil_mat.emission_energy_multiplier = 8.0 + 3.0 * sin(_box_t * 7.0) + randf() * 1.5
 	box_light.light_energy = 1.4 + 0.4 * sin(_box_t * 7.0)
-	if carrier:
-		halo.global_position = carrier.global_position + Vector3.UP * carrier.h * 0.6
-		halo.light_energy = 3.0 + 0.8 * sin(_box_t * 4.0)
-	else:
-		halo.light_energy = 0.0
+	for n in get_tree().get_nodes_in_group("fighters"): (n as Fighter).has_box = n == carrier   # sa lumière devient bleue
 	# action proposée
 	prompt = ""
 	_use = ""

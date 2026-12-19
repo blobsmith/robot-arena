@@ -29,6 +29,7 @@ static func look() -> Dictionary:
 	return LOOKS[Settings.planet]
 static func lune() -> bool:
 	return Settings.planet == 1
+const GROUND_LAYER := 4     # les cercles au sol (chauffages, météorites) ne se projettent que sur le terrain
 const SOL_LUNE := "res://assets/sols/lune/"
 const PAD := Vector2(-60, -122)      # dalle du pas de tir (terrain aplani)
 const MINE := Vector2(-10, 140)      # fosse en gradins de la mine
@@ -191,7 +192,7 @@ func _terrain() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/moon_ground.gdshader" if lune() else "res://shaders/mars_ground.gdshader")
 	if lune():
-		for e in [["dust_c", "poussiere_couleur"], ["dust_n", "poussiere_relief"], ["rock_c", "rocaille_couleur"], ["rock_n", "rocaille_relief"]]:
+		for e in [["rock_c", "rocaille_couleur"], ["rock_n", "rocaille_relief"]]:
 			mat.set_shader_parameter(e[0], load(SOL_LUNE + e[1] + ".webp"))
 	mat.set_shader_parameter("detail", detail_tex)
 	mat.set_shader_parameter("lake_c", LAKE)
@@ -200,6 +201,7 @@ func _terrain() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
+	mi.layers = 1 | GROUND_LAYER
 	var body := StaticBody3D.new()
 	body.add_child(mi)
 	var shape := HeightMapShape3D.new()
@@ -314,6 +316,7 @@ func _lake() -> void:
 	mat.shader = load("res://shaders/ice.gdshader")
 	mat.set_shader_parameter("detail", detail_tex)
 	mat.set_shader_parameter("cells", cells)
+	if lune(): mat.set_shader_parameter("dust_col", Vector3(0.5, 0.5, 0.51))
 	var body := StaticBody3D.new()
 	body.add_to_group("ice")
 	var mi := MeshInstance3D.new()
@@ -527,19 +530,35 @@ static func environment(parent: Node) -> Dictionary:
 	env.fog_aerial_perspective = 0.55
 	env.fog_sky_affect = 0.35
 	env.glow_enabled = true
+	if lune(): env.glow_hdr_threshold = 2.4   # seules les vraies lampes brillent, pas les murs blancs au soleil
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = lk.sun
 	sun.light_energy = lk.sun_e
-	if lune(): sun.shadow_blur = 0.35   # ombres nettes
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140
 	sun.add_to_group("soleil")   # réglé par Settings.apply_quality
 	parent.add_child(sun)
 	sun.look_at_from_position(Vector3(70, lk.sun_h, 30), Vector3.ZERO, Vector3.UP)
 	return {"env": env, "sun": sun, "sky_mat": sky_mat}
+
+# Lune : une seule étoile éclaire tout, donc toutes les matières réagissent pareil à sa lumière.
+# Les métaux ne renverraient que le ciel noir : on les rend mats, comme le reste. Verre, lampes et effets ne changent pas.
+# (numéro de l objet et non l objet : un effet très bref peut avoir disparu entre-temps)
+static func star_lit(id: int) -> void:
+	var n := instance_from_id(id) as GeometryInstance3D
+	if n == null: return
+	var l: Array = [n.material_override]
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		for i in (n as MeshInstance3D).mesh.get_surface_count(): l.append((n as MeshInstance3D).get_active_material(i))
+	for m in l:
+		var s := m as StandardMaterial3D
+		if s == null or s.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or s.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA: continue
+		s.metallic = minf(s.metallic, 0.2)
+		s.metallic_specular = minf(s.metallic_specular, 0.35)
+		s.roughness = maxf(s.roughness, 0.6)
 
 static func _stars() -> ImageTexture:
 	var im := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
