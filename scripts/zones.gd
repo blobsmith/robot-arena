@@ -436,17 +436,11 @@ func _pas_de_tir() -> void:
 	var c := Mars.PAD
 	var g := mars.pad_y
 	part(box(Vector3(34, 0.6, 34)), concrete(), Vector3(c.x, g + 0.1, c.y))
-	# fosse d'évacuation des flammes
-	part(box(Vector3(6, 0.1, 16)), mat("scorch", Color("1e1a18"), 1.0), Vector3(c.x, g + 0.42, c.y + 6), Vector3.ZERO, "none")
-	# socle : 4 piliers + plateau
-	var top := g + 5.0
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			part(box(Vector3(1.4, 4.6, 1.4)), concrete(), Vector3(c.x + sx * 3.5, g + 2.7, c.y + sz * 3.5))
-	part(box(Vector3(9, 0.6, 9)), dark(), Vector3(c.x, top, c.y))
-	# la fusée elle-même est construite par Endgame (elle décolle en fin de partie)
-	# tour de lancement en treillis avec bras d'accès
-	var tw := Vector3(c.x + 8.0, g + 0.4, c.y)
+	# dalle noircie sous les deux réacteurs
+	part(box(Vector3(12, 0.1, 6)), mat("scorch", Color("1e1a18"), 1.0), Vector3(c.x, g + 0.36, c.y), Vector3.ZERO, "none")
+	# la navette elle-même est construite par Endgame (elle est posée sur ses pieds et décolle en fin de partie)
+	# tour de lancement en treillis avec bras d'accès, au-delà du bout de l'aile
+	var tw := Vector3(c.x + 12.5, g + 0.4, c.y)
 	var tws := 1.8
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
@@ -455,18 +449,19 @@ func _pas_de_tir() -> void:
 		for e in [[Vector3(-1, 0, -1), Vector3(1, 0, -1)], [Vector3(1, 0, -1), Vector3(1, 0, 1)], [Vector3(1, 0, 1), Vector3(-1, 0, 1)], [Vector3(-1, 0, 1), Vector3(-1, 0, -1)]]:
 			beam(tw + e[0] * tws + Vector3(0, y, 0), tw + e[1] * tws + Vector3(0, y, 0), 0.18, orange(), false)
 		beam(tw + Vector3(-tws, y - 3, -tws), tw + Vector3(tws, y, tws), 0.12, dark(), false)
-	for y: float in [16.0, 27.0]:
-		part(box(Vector3(5.0, 0.4, 1.4)), dark(), tw + Vector3(-4.3, y, 0))
+	for arm: Vector2 in [Vector2(22.4, 7.4), Vector2(30.0, 8.6)]:   # hauteur, longueur jusqu'au fuselage
+		var y := arm.x
+		part(box(Vector3(arm.y, 0.4, 1.4)), dark(), tw + Vector3(-1.7 - arm.y / 2, y, -1.2))
 		part(box(Vector3(3.6, 3.6, 0.3)), dark(), tw + Vector3(0, y + 1.8, 0), Vector3.ZERO, "none")
 	part(sphere(0.3), lamp(Color("ff3b2e")), tw + Vector3(0, 38.6, 0), Vector3.ZERO, "none")
 	# sphères de carburant sur pieds
 	for i in 2:
-		var p := Vector3(c.x - 12.0, g + 4.4, c.y - 10 + i * 8.0)
+		var p := Vector3(c.x - 13.5, g + 4.4, c.y - 10 + i * 8.0)
 		part(sphere(3.0), white(), p)
 		for k in 4:
 			var a := k * TAU / 4
 			beam(p + Vector3(cos(a) * 2.2, -1.5, sin(a) * 2.2), Vector3(p.x + cos(a) * 2.8, g + 0.4, p.z + sin(a) * 2.8), 0.25, metal())
-		beam(p + Vector3(3.0, -2.5, 0), Vector3(c.x - 3.5, g + 2.0, p.z * 0.5 + c.y * 0.5), 0.3, metal())
+		beam(p + Vector3(3.0, -2.5, 0), Vector3(c.x - 9.0, g + 0.4, p.z), 0.3, metal())
 	# projecteurs
 	for k in 4:
 		var a := k * TAU / 4 + PI / 4
