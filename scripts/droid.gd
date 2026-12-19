@@ -1,15 +1,15 @@
 class_name Droid
 extends CharacterBody3D
 # Droïde d'entretien martien (création originale, élément de décor) :
-# petit châssis bas à 6 roues, mât télescopique avec une tête-caméra à deux objectifs ambre,
-# panneau solaire replié sur le dos, bras outil à l'avant, antenne avec voyant clignotant.
+# petit châssis à 6 roues sur balanciers, mât avec une tête-caméra à deux objectifs ambre, panneau solaire sur le dos,
+# antennes, voyant clignotant, et un bras outil qui se déplie pour sonder le sol aux arrêts. Pièces : DroidParts.
 # Il roule tranquillement d'un point à l'autre dans la base, scanne les alentours et tourne
 # la tête vers le joueur quand il passe près de lui. Si on lui tire dessus : étincelles et petit bond ;
 # trop de dégâts : il explose, prend feu et reste en épave carbonisée.
 
 const GRAV := 22.0
 const SPEED := 1.3
-const WHEEL_R := 0.17
+const WHEEL_R := DroidParts.WHEEL_R
 
 var home := Vector3.ZERO
 var roam := 24.0
@@ -22,48 +22,23 @@ var wheels: Array[Node3D] = []
 var head: Node3D
 var mast: Node3D
 var beacon: MeshInstance3D
-var beacon_mat: StandardMaterial3D
 var body: Node3D
 var hop := 0.0
 const HP := 80
 var hp := HP
 var dead := false
 var fire: Node3D
-var mats: Array[StandardMaterial3D] = []
+var arm: Node3D
+var forearm: Node3D
+var arm_k := 0.0      # 0 = bras replié, 1 = posé au sol
 
-func _mat(c: Color, rough := 0.6, metal := 0.0, emit := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	mats.append(m)
-	m.albedo_color = c
-	m.roughness = rough
-	m.metallic = metal
-	if emit > 0:
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = emit
-	return m
-
-func _part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+func _piece(n: String, parent: Node3D, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
+	mi.mesh = DroidParts.get_mesh(n)
 	mi.position = pos
-	mi.rotation = rot
+	mi.layers |= BuildingSkin.LAYER
 	parent.add_child(mi)
 	return mi
-
-func _box(x: float, y: float, z: float) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = Vector3(x, y, z)
-	return b
-
-func _cyl(r: float, h: float, seg := 16) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r
-	c.height = h
-	c.radial_segments = seg
-	return c
 
 func _ready() -> void:
 	collision_layer = 1
@@ -77,70 +52,40 @@ func _ready() -> void:
 	cs.position.y = 0.42
 	add_child(cs)
 
-	var paint := _mat(Color("e9e4d8"), 0.45, 0.1)          # blanc cassé poussiéreux
-	var stripe := _mat(Color("2f8f8a"), 0.4, 0.2)          # bande bleu-vert
-	var dark := _mat(Color("2b2d31"), 0.5, 0.7)
-	var steel := _mat(Color("8d9096"), 0.35, 0.85)
-	var tire := _mat(Color("1c1c1e"), 0.9)
-	var solar := _mat(Color("1d2a4a"), 0.2, 0.6)
-	var lens := _mat(Color("ffb02e"), 0.1, 0.0, 2.2)
 	body = Node3D.new()
 	add_child(body)
-	# châssis bas et caisson
-	_part(body, _box(0.78, 0.26, 1.05), paint, Vector3(0, 0.42, 0))
-	_part(body, _box(0.8, 0.06, 1.07), stripe, Vector3(0, 0.5, 0))
-	_part(body, _box(0.6, 0.18, 0.5), paint, Vector3(0, 0.63, -0.18))
-	_part(body, _box(0.5, 0.08, 0.2), dark, Vector3(0, 0.45, 0.54))            # pare-chocs avant
-	# suspension : balanciers de chaque côté + 6 roues
-	for sx in [-1.0, 1.0]:
-		_part(body, _box(0.05, 0.06, 0.95), steel, Vector3(sx * 0.43, 0.3, 0), Vector3(0.0, 0.0, 0.0))
-		for z in [-0.38, 0.0, 0.38]:
-			var w := Node3D.new()
-			w.position = Vector3(sx * 0.5, WHEEL_R, z)
-			body.add_child(w)
-			_part(w, _cyl(WHEEL_R, 0.13, 14), tire, Vector3.ZERO, Vector3(0, 0, PI / 2))
-			_part(w, _cyl(WHEEL_R * 0.55, 0.14, 6), steel, Vector3.ZERO, Vector3(0, 0, PI / 2))
-			wheels.append(w)
-	# panneau solaire incliné sur le dos
-	var sp := _part(body, _box(0.86, 0.03, 0.5), solar, Vector3(0, 0.82, -0.22), Vector3(-0.35, 0, 0))
-	_part(sp, _box(0.88, 0.035, 0.02), steel, Vector3(0, 0, 0))
-	_part(sp, _box(0.02, 0.035, 0.52), steel, Vector3(0, 0, 0))
-	# mât et tête-caméra
-	mast = Node3D.new()
-	mast.position = Vector3(0.18, 0.72, 0.2)
-	body.add_child(mast)
-	_part(mast, _cyl(0.035, 0.6, 10), steel, Vector3(0, 0.3, 0))
-	_part(mast, _cyl(0.06, 0.06, 12), dark, Vector3(0, 0.02, 0))
-	head = Node3D.new()
-	head.position = Vector3(0, 0.62, 0)
-	mast.add_child(head)
-	_part(head, _box(0.34, 0.13, 0.15), paint, Vector3(0, 0.06, 0))
-	_part(head, _box(0.36, 0.03, 0.16), stripe, Vector3(0, 0.0, 0))
-	for lx in [-0.08, 0.08]:
-		_part(head, _cyl(0.045, 0.05, 14), dark, Vector3(lx, 0.07, 0.09), Vector3(PI / 2, 0, 0))
-		_part(head, _cyl(0.03, 0.052, 14), lens, Vector3(lx, 0.07, 0.092), Vector3(PI / 2, 0, 0))
-	# antenne et voyant
-	_part(body, _cyl(0.012, 0.5, 6), steel, Vector3(-0.28, 0.97, -0.38))
-	beacon_mat = _mat(Color("ff3b2e"), 0.3, 0.0, 3.0)
-	beacon = _part(body, _sphere(0.035), beacon_mat, Vector3(-0.28, 1.23, -0.38))
-	# bras outil replié à l'avant
-	var arm := Node3D.new()
-	arm.position = Vector3(-0.2, 0.55, 0.5)
-	body.add_child(arm)
-	_part(arm, _box(0.06, 0.06, 0.3), steel, Vector3(0, 0.0, 0.12), Vector3(0.6, 0, 0))
-	_part(arm, _box(0.05, 0.05, 0.25), dark, Vector3(0, -0.13, 0.26), Vector3(-0.5, 0, 0))
-	_part(arm, _cyl(0.04, 0.06, 10), steel, Vector3(0, -0.24, 0.32))
-	for m in find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_piece("body", body, Vector3.ZERO)
+	for sx: float in [-1.0, 1.0]:
+		for z: float in [-0.42, 0.0, 0.42]: wheels.append(_piece("wheel", body, Vector3(sx * 0.5, WHEEL_R, z)))
+	mast = _piece("mast", body, Vector3(0.18, 0.72, 0.2))
+	head = _piece("head", mast, Vector3(0, 0.62, 0))
+	arm = _piece("arm", body, Vector3(-0.2, 0.55, 0.58))
+	forearm = _piece("forearm", arm, Vector3(0, 0, DroidParts.ARM_L))
+	_pose_arm()
+	beacon = MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.02
+	bm.height = 0.04
+	bm.radial_segments = 12
+	bm.rings = 6
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("ff3b2e")
+	bmat.emission_enabled = true
+	bmat.emission = bmat.albedo_color
+	bmat.emission_energy_multiplier = 4.0
+	beacon.mesh = bm
+	beacon.material_override = bmat
+	beacon.position = Vector3(-0.31, 1.23, -0.44)
+	body.add_child(beacon)
 	home = global_position
 	heading = randf() * TAU
 	_pick_target()
 
-func _sphere(r: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2
-	return s
+# replié contre l avant quand il roule, déplié jusqu au sol quand il s arrête
+func _pose_arm() -> void:
+	var k := smoothstep(0.0, 1.0, arm_k)
+	arm.rotation.x = lerpf(-1.35, 0.75, k)
+	forearm.rotation.x = lerpf(2.75, 0.6, k)
 
 func _pick_target() -> void:
 	var a := randf() * TAU
@@ -195,6 +140,10 @@ func _process(dt: float) -> void:
 	head.rotation.y = lerp_angle(head.rotation.y, yaw_h, 1.0 - exp(-dt * 3.0))
 	mast.position.y = 0.72 + 0.04 * sin(t * 0.5)
 	beacon.visible = fmod(t, 1.4) < 0.12
+	# il sonde le sol pendant ses arrêts, et replie le bras juste avant de repartir
+	arm_k = move_toward(arm_k, 1.0 if pause_t > 0.8 else 0.0, dt * 1.3)
+	_pose_arm()
+	if arm_k > 0.95: forearm.rotation.x += sin(t * 9.0) * 0.02
 	# petit bond après un tir
 	hop = maxf(0.0, hop - dt * 3.0)
 	body.position.y = sin(hop * PI) * 0.12
@@ -226,9 +175,7 @@ func _die() -> void:
 	fire = Fx.flames(0.7)
 	add_child(fire)
 	fire.position = Vector3(0, 0.6, 0)
-	for m in mats:
-		m.albedo_color = m.albedo_color.darkened(0.75)
-		m.emission_enabled = false
+	_burn()
 	beacon.visible = false
 	head.rotation = Vector3(0.7, 0.4, 0.3)
 	body.rotation.z = 0.12
@@ -236,3 +183,17 @@ func _die() -> void:
 		if fire:
 			Fx.extinguish(fire, 3.0)
 			fire = null)
+
+# épave : tout est couvert de suie, les lampes sont éteintes
+func _burn() -> void:
+	var done := {}
+	for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if mi == beacon: continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(i)
+			if not done.has(src):
+				var m := (src if src is ShaderMaterial else BuildingSkin.worn(Color("141414"), 0.0, 0.4, 0.0, 0.2)).duplicate() as ShaderMaterial
+				m.set_shader_parameter("brule", Vector2(0.9, 2.6))
+				m.set_shader_parameter("poussiereux", 0.12)
+				done[src] = m
+			mi.set_surface_override_material(i, done[src])

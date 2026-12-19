@@ -9,14 +9,17 @@ var _st := {}
 func _mat(_k: String) -> Material:
 	return null
 
-func _finish() -> MeshInstance3D:
+func _mesh() -> ArrayMesh:
 	var am := ArrayMesh.new()
 	for k: String in _st:
 		(_st[k] as SurfaceTool).commit(am)
 		am.surface_set_material(am.get_surface_count() - 1, _mat(k))
 	_st.clear()
+	return am
+
+func _finish() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = am
+	mi.mesh = _mesh()
 	mi.layers |= BuildingSkin.LAYER
 	add_child(mi)
 	return mi
