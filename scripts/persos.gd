@@ -1,6 +1,6 @@
 class_name Perso
 # Persos jouables (choisis dans le menu de départ) et peinture des modèles.
-# Les 4 persos ont la même vie, le même bouclier et la même vitesse : seuls le look et la taille changent.
+# Tous les persos ont la même vie, le même bouclier et la même vitesse : seuls le look et la taille changent.
 # (Le Colosse joueur est plus petit que le Colosse ennemi pour passer les portes et entrer dans les habitats.)
 
 const LIST := [
@@ -12,6 +12,8 @@ const LIST := [
 		"height": 2.3, "h": 2.2, "hc": 1.55, "r": 0.46, "bulk": 1.0, "paint": [0.25, 0.0, 1.0], "own": true},
 	{"id": "colosse", "n": "Colosse", "info": "Gros robot lourd et massif", "model": "res://assets/persos/mrv03/mrv03.fbx",
 		"height": 2.55, "h": 2.45, "hc": 1.75, "r": 0.55, "bulk": 1.1, "paint": [0.05, 0.15, 0.42], "own": true},
+	{"id": "r07", "n": "R07", "info": "Armure lourde gris et orange", "model": "res://assets/persos/r07/r07.scn",
+		"height": 2.35, "h": 2.25, "hc": 1.6, "r": 0.48, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 ]
 
 static func get_def(i: int) -> Dictionary:
@@ -60,7 +62,17 @@ static func tune_own(model: Node3D, kind: String, p: Array) -> void:
 			if src == null: continue
 			var mt := src.duplicate() as StandardMaterial3D
 			var nm := src.resource_name.to_lower()
-			if kind == "commando":
+			if kind == "r07":   # images projetées (face, dos, profil) + métaux ; la visière brille en orange
+				mt.emission_enabled = nm == "miroir"
+				mt.metallic = 0.35 if nm in ["titane", "acier", "carbone"] else 0.05
+				mt.albedo_color = Color(mt.albedo_color * 1.5, 1.0)   # images déjà ombrées : sans ça il est trop sombre
+				mt.roughness = 0.42 if nm in ["titane", "acier"] else 0.55
+				if nm == "miroir":
+					mt.emission = Color("ff8a2a")
+					mt.emission_energy_multiplier = 0.9
+					mt.metallic = 0.8
+					mt.roughness = 0.15
+			elif kind == "commando":
 				if nm.contains("glass"):
 					mt.emission_enabled = true
 					mt.emission = Color("ff3a1a")
