@@ -27,6 +27,9 @@ const TYPES := {
 	"minigun": {"n": "Minigun", "dmg": 18, "hs": 1.5, "rate": 12, "mag": 100, "rel": 4.5, "sh": .055, "sa": .04, "range": 180, "ammo": "moy", "auto": true},
 }
 
+# puissance visuelle du tir : taille de la flamme, de la balle, de sa lumière et de l impact
+const FEU := {"pistol": 0.75, "smg": 0.8, "ar": 1.0, "mg": 1.35, "pump": 0.75, "sniper": 2.0, "rpg": 1.8, "laser": 1.2, "minigun": 1.8}
+
 static func new_weapon(t: String, r: int) -> Dictionary:
 	return {"t": t, "r": r, "mag": TYPES[t].mag}
 
@@ -131,7 +134,8 @@ static func model(k: String) -> Node3D:
 	var tip: Array = info()[k].tip
 	var fl := Flash.new()
 	fl.position = Vector3(tip[0], tip[1], tip[2])
-	fl.scale = Vector3.ONE * (0.6 if k == "pistol" else (1.3 if k in ["minigun", "sniper"] else 1.0))
+	fl.force = FEU.get(k, 1.0) * (1.6 if k == "pump" else 1.0)
+	fl.rafale = k == "minigun"
 	fl.name = "Flash"
 	g.add_child(fl)
 	return g

@@ -14,6 +14,7 @@ var cam: Camera3D
 var step_t := 0.0
 var cam_t := 0.0                 # distance caméra -> perso le long de la visée (les tirs l'ignorent)
 var cam_kick := 0.0
+var cam_roll := 0.0      # secousse du tir : l image s incline un peu, le viseur reste au centre
 var fov := 72.0
 var scoped := false
 var mouse := Vector2.ZERO
@@ -274,9 +275,11 @@ func _physics_process(dt: float) -> void:
 		if w.get("auto", false) or Input.is_action_just_pressed("fire") or auto_fire:
 			if shoot(cam.global_position, _aim_dir(), cam_t, aiming):
 				var big: bool = w.has("pel") or w.has("scope")
-				cam_kick += 0.035 if big else 0.009
+				var mini: bool = cur_item().t == "minigun"
+				cam_kick += 0.035 if big else (0.014 if mini else 0.009)
+				cam_roll = (-1.0 if cam_roll > 0.0 else 1.0) * randf_range(0.5, 1.0) * (0.011 if mini else (0.012 if big else 0.005))
 				pitch = clampf(pitch + (0.035 if w.has("pel") else 0.005), -1.45, 1.45)
-				_rumble(0.8 if w.has("pel") else 0.35, 0.5 if w.has("pel") else 0.25, 0.11 if w.has("pel") else 0.045)
+				_rumble(0.8 if w.has("pel") else (0.6 if mini else 0.35), 0.5 if (w.has("pel") or mini) else 0.25, 0.11 if w.has("pel") else (0.07 if mini else 0.045))
 
 	# --- assis dans le buggy : on vise et on tire, il conduit ; sauter = descendre
 	if riding:
@@ -532,6 +535,9 @@ func _process(dt: float) -> void:
 	if cam_kick > 0:
 		cam.rotate_object_local(Vector3.RIGHT, cam_kick)
 		cam_kick *= exp(-dt * 16)
+	if absf(cam_roll) > 0.0002:
+		cam.rotate_object_local(Vector3.BACK, cam_roll)
+		cam_roll *= exp(-dt * 14)
 	cam_t = maxf(0.0, (pv - pos).dot(f)) + 0.3
 	if debug_cam != Vector3.ZERO:
 		cam.global_position = global_position + debug_cam

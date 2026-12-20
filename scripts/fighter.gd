@@ -342,9 +342,12 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	sp += err
 	var mz := muzzle_pos()
 	if gun and gun.has_node("Flash"): (gun.get_node("Flash") as Flash).fire()
-	kick = 1.0 if w.has("pel") else 0.55
+	kick = 1.0 if w.has("pel") else (0.8 if it.t == "minigun" else 0.55)
+	var feu: float = Weapons.FEU.get(it.t, 1.0)
+	if not w.get("beam", false) and it.t != "rpg":
+		Fx.casing(mz - d * 0.75, Vector3(-cos(yaw), 0, sin(yaw)), feu)
 	var snd: String = {"minigun": "mg", "rpg": "pump"}.get(it.t, it.t)
-	var tcol := Color(1, 0.85, 0.45) if self is Player else Color(1, 0.45, 0.3)
+	var tcol := Color(1, 0.66, 0.26) if self is Player else Color(1, 0.36, 0.2)
 	# laser de drone : un gros rayon qui suit la visée pendant 0,9 s
 	if w.get("beam", false):
 		beam_t = BEAM_T
@@ -369,7 +372,7 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 		if hh and hh.collider is SpawnDome:
 			var dmg0: float = w.dmg
 			(hh.collider as SpawnDome).absorb(pt, dmg0)
-			Fx.tracer(mz, pt, Color(1, 0.85, 0.45) if self is Player else Color(1, 0.45, 0.3))
+			Fx.tracer(mz, pt, tcol, feu, k == 0, self is Player)
 			continue
 		if hh and hh.collider is Fighter and (hh.collider as Fighter).sh > 0:
 			pt = (hh.collider as Fighter).shield_block(mz, pt)
@@ -377,12 +380,12 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 		if hh:
 			if blocked: Fx.spark(pt, (pt - mz).normalized() * -1.0, Color(0.4, 0.75, 1.0))
 			else:
-				Fx.impact(pt, hh.normal, hh.collider is Fighter)
+				Fx.impact(pt, hh.normal, hh.collider is Fighter or hh.collider.has_method("hurt"), feu, Fx.trajet(mz.distance_to(pt)))
 				if k == 0: Sfx.at("hit_metal" if (hh.collider is Fighter or hh.collider.has_method("hurt")) else "hit_dirt", pt, -8.0, 1.0, 4.0)
 			var dmg: float = w.dmg
 			if w.has("pel"): dmg *= clampf(1.0 - (pt.distance_to(mz) - 6.0) / 30.0, 0.25, 1.0)
 			_apply_hit(hh, dmg)
-		Fx.tracer(mz, pt, tcol)
+		Fx.tracer(mz, pt, tcol, feu, k == 0, self is Player)
 	return true
 
 # ---------------- gros rayon (laser de drone ramassé)

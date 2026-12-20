@@ -1,69 +1,92 @@
 class_name Flash
 extends Node3D
-# Flamme au bout du canon : deux plans croisés + un disque face caméra, additifs, et une petite lumière.
+# Flamme au bout du canon : étoile face caméra + langue de feu dans l axe du tir, éclair de lumière et fumée.
+# « force » règle tout d un coup (voir Weapons.FEU) : 0,7 pour un pistolet, 1,9 pour le minigun.
 
-static var _mat: StandardMaterial3D
+static var _mats: Array[ShaderMaterial] = []
+static var _langue: ArrayMesh
 
-static func _material() -> StandardMaterial3D:
-	if _mat: return _mat
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	for y in 128:
-		for x in 128:
-			var dx := (x - 63.5) / 64.0
-			var dy := (y - 63.5) / 64.0
-			var d := sqrt(dx * dx + dy * dy)
-			var a := atan2(dy, dx)
-			var star := 0.55 + 0.45 * pow(absf(cos(a * 3.0)), 6.0)
-			var v := clampf(1.0 - d / star, 0.0, 1.0)
-			v = v * v
-			img.set_pixel(x, y, Color(1.0, 0.85 + 0.15 * v, 0.5 + 0.5 * v, v))
-	_mat = StandardMaterial3D.new()
-	_mat.albedo_texture = ImageTexture.create_from_image(img)
-	_mat.albedo_color = Color(1.0, 0.75, 0.4)
-	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mat.no_depth_test = false
-	_mat.emission_enabled = false
-	return _mat
+static func _prepare() -> void:
+	if _mats.size(): return
+	var nt := NoiseTexture2D.new()
+	nt.width = 128
+	nt.height = 128
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.045
+	nt.noise = fn
+	for i in 2:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/muzzle.gdshader")
+		m.set_shader_parameter("mode", i)
+		m.set_shader_parameter("bruit", nt)
+		m.render_priority = 2
+		_mats.append(m)
+	# deux plans croisés, de la bouche (z = 0) vers l avant (z = 1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var d := Vector3.RIGHT.rotated(Vector3.BACK, PI * k / 3.0) * 0.22
+		for v: Array in [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]:
+			st.set_uv(Vector2(v[0], (v[1] + 1) * 0.5))
+			st.add_vertex(Vector3(0, 0, v[0]) + d * float(v[1]))
+	_langue = st.commit()
 
+var force := 1.0
+var rafale := false       # minigun : la flamme tient presque jusqu au coup suivant
 var light: OmniLight3D
 var t := 0.0
+var _dur := 0.07
+var _etoile: MeshInstance3D
+var _feu: MeshInstance3D
 
 func _ready() -> void:
+	_prepare()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.22, 0.22)
-	q.material = _material()
-	for r in [0.0, PI / 2]:
-		var p := MeshInstance3D.new()
-		p.mesh = q
-		p.rotation = Vector3(0, PI / 2, r)
-		p.scale = Vector3(1, 1, 1)
-		p.position.z = 0.08
-		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(p)
-	var front := MeshInstance3D.new()
-	front.mesh = q
-	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(front)
+	q.size = Vector2.ONE
+	_etoile = _piece(q, 0)
+	_etoile.extra_cull_margin = 2.0
+	_feu = _piece(_langue, 1)
 	light = OmniLight3D.new()
-	light.light_color = Color(1.0, 0.7, 0.38)
-	light.omni_range = 6.0
-	light.light_energy = 0.0
+	light.light_color = Color(1.0, 0.66, 0.32)
+	light.omni_range = 7.0 + 4.0 * force
+	light.omni_attenuation = 1.2
+	light.position.z = 0.35
+	light.visible = false
 	add_child(light)
-	visible = false
+
+func _piece(m: Mesh, i: int) -> MeshInstance3D:
+	var p := MeshInstance3D.new()
+	p.mesh = m
+	p.material_override = _mats[i]
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visible = false
+	add_child(p)
+	return p
 
 func fire() -> void:
-	t = 0.055
-	visible = true
+	t = _dur
 	rotation.z = randf() * TAU
-	var s := 0.8 + randf() * 0.5
-	for c in get_children():
-		if c is MeshInstance3D: c.scale = Vector3.ONE * s
+	_dur = 0.11 if rafale else 0.075
+	var h := randf()
+	_etoile.set_instance_shader_parameter("etat", Vector4(1.0, h, force * randf_range(0.85, 1.2), 0))
+	_feu.set_instance_shader_parameter("etat", Vector4(1.0, h, 1.0, 0))
+	_feu.scale = Vector3(force, force, force * randf_range(0.75, 1.25))
+	_etoile.visible = true
+	_feu.visible = true
+	light.visible = true
+	light.light_energy = 9.0 * force
+	Fx.muzzle_smoke(global_position, global_basis.z.normalized(), force)
 
 func _process(dt: float) -> void:
 	if t <= 0.0: return
 	t -= dt
-	light.light_energy = 3.0 if t > 0 else 0.0
-	if t <= 0.0: visible = false
+	var k := clampf(t / _dur, 0.0, 1.0)
+	light.light_energy = 9.0 * force * (k if rafale else k * k)
+	if rafale:               # entre deux coups la flamme se rétracte au lieu de s éteindre
+		_feu.scale.z = force * (0.35 + 0.75 * k)
+		_etoile.set_instance_shader_parameter("etat", Vector4(0.35 + 0.65 * k, rotation.z, force * (0.45 + 0.6 * k), 0))
+	if t < _dur * (0.12 if rafale else 0.35):      # la flamme disparaît avant la lumière
+		_etoile.visible = false
+		_feu.visible = false
+	if t <= 0.0: light.visible = false

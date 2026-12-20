@@ -398,7 +398,7 @@ func _fire() -> void:
 	elif hh:
 		var c = hh.collider
 		if shielded: Fx.spark(pt, -d, Color(0.4, 0.75, 1.0))
-		else: Fx.impact(pt, hh.normal, c is Fighter)
+		else: Fx.impact(pt, hh.normal, c is Fighter, 1.0, Fx.trajet(mz.distance_to(pt)))
 		if c is Fighter:
 			(c as Fighter).last_cause = "drone"
 			(c as Fighter).damage(DMG, null, false)

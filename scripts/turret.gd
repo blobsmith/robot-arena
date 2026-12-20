@@ -193,13 +193,13 @@ func _fire() -> void:
 	var pt: Vector3 = hh.position if hh else mz + d * (RANGE + 10.0)
 	var shielded: bool = hh and hh.collider is Fighter and (hh.collider as Fighter).sh > 0
 	if shielded: pt = (hh.collider as Fighter).shield_block(mz, pt)
-	Fx.tracer(mz, pt, Color(1.0, 0.7, 0.3))
+	Fx.tracer(mz, pt, Color(1.0, 0.55, 0.2), 1.5)
 	if hh and hh.collider is SpawnDome:
 		(hh.collider as SpawnDome).absorb(pt, DMG)
 	elif hh:
 		var c = hh.collider
 		if shielded: Fx.spark(pt, -d, Color(0.4, 0.75, 1.0))
-		else: Fx.impact(pt, hh.normal, c is Fighter)
+		else: Fx.impact(pt, hh.normal, c is Fighter, 1.5, Fx.trajet(mz.distance_to(pt)))
 		if c is Fighter:
 			(c as Fighter).last_cause = "tourelle"
 			(c as Fighter).damage(DMG, null, false)
