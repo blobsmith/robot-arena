@@ -51,11 +51,11 @@ func _make_model() -> void:
 	holder = Node3D.new()
 	holder.position.y = 0.75
 	add_child(holder)
-	var g := Weapons.model(item.t)
+	var g := Weapons.model(item.t, Weapons.TAILLE.get(item.t, 1.0) * 0.9)
 	var fl := g.get_node_or_null("Flash")
 	if fl: fl.queue_free()
 	g.rotation.y = PI / 2
-	g.position.x = -0.3
+	g.position.x = -0.45
 	holder.add_child(g)
 	var col: Color = Weapons.RAR[item.r].c
 	ring_mat.emission = col

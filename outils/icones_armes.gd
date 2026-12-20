@@ -5,7 +5,6 @@ func _initialize() -> void:
 	var W = load("res://scripts/weapons.gd")
 	DirAccess.make_dir_recursive_absolute("res://assets/ui/armes")
 	for k in W.TYPES:
-		if k == "rpg": continue
 		var vp := SubViewport.new()
 		vp.own_world_3d = true
 		vp.transparent_bg = true

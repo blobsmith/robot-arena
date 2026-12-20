@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmt5085dlbkan"
-path="res://.godot/imported/pump.jpg-4ba14714db4a40574aa54a090ab2e3bc.ctex"
+uid="uid://copejlvd5y324"
+path="res://.godot/imported/rpg.png-eb8e85fe49daa758f08aad2cbd3b728c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/armes/pump.jpg"
-dest_files=["res://.godot/imported/pump.jpg-4ba14714db4a40574aa54a090ab2e3bc.ctex"]
+source_file="res://assets/ui/armes/rpg.png"
+dest_files=["res://.godot/imported/rpg.png-eb8e85fe49daa758f08aad2cbd3b728c.ctex"]
 
 [params]
 

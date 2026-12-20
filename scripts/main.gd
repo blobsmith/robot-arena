@@ -51,7 +51,8 @@ func _ready() -> void:
 			dr.add_to_group("droid")
 			add_child(dr)
 	# inventaire d'entraînement, munitions illimitées
-	# une seule arme au départ (fusil d assaut), munitions illimitées ; on en ramasse une 2e
+	# une seule arme au départ (celle du robot choisi), munitions illimitées ; on en ramasse une 2e
+	for k: String in Weapons.TYPES: ArmeModele.maillages(k)      # construites ici pour ne pas saccader en pleine partie
 	player.give_start()
 	if args.has("gun"):   # test : --gun=laser met cette arme en 2e place
 		player.take_weapon(Weapons.new_weapon(args["gun"], 3))

@@ -30,6 +30,9 @@ const TYPES := {
 # puissance visuelle du tir : taille de la flamme, de la balle, de sa lumière et de l impact
 const FEU := {"pistol": 0.75, "smg": 0.8, "ar": 1.0, "mg": 1.35, "pump": 0.75, "sniper": 2.0, "rpg": 1.8, "laser": 1.2, "minigun": 1.8}
 
+# taille des armes tenues par les robots (1 = taille réelle du modèle) : grosses, mais à la mesure du robot
+const TAILLE := {"pistol": 2.5, "smg": 2.1, "ar": 2.15, "mg": 1.7, "pump": 1.9, "sniper": 1.65, "rpg": 1.85, "laser": 2.1, "minigun": 1.9}
+
 static func new_weapon(t: String, r: int) -> Dictionary:
 	return {"t": t, "r": r, "mag": TYPES[t].mag}
 
@@ -41,100 +44,30 @@ static func stat(it) -> Dictionary:
 	s.rel = s.rel * (1.0 - 0.04 * it.r)
 	return s
 
-# ---- modèles 3D (exportés de la version JS : canon vers +Z, poignée à l'origine)
-static var _info := {}
-static var _meshes := {}
+# ---- modèles 3D (construits par ArmeModele : canon vers +Z, poignée à l origine)
+# dessous de l arme là où la main gauche la tient (taille 1)
+static func prise(k: String) -> Vector3:
+	return ArmeModele.POINTS[k].prise
 
-static func info() -> Dictionary:
-	if _info.is_empty():
-		_info = JSON.parse_string(FileAccess.get_file_as_string("res://assets/armes/armes.json"))
-	return _info
+# milieu du chargeur (taille 1)
+static func chargeur(k: String) -> Vector3:
+	return ArmeModele.POINTS[k].mag
 
-# laser récupéré sur un drone : corps sombre, deux canons, bandes bleues lumineuses (canon vers +Z)
-static func _laser_model() -> Node3D:
+# ech = échelle (le bout du canon suit) ; enfants : Corps, Mag (s il se retire), Rotor (minigun), Flash
+static func model(k: String, ech := 1.0) -> Node3D:
 	var g := Node3D.new()
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("2a2d33")
-	dark.metallic = 0.7
-	dark.roughness = 0.35
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color.BLACK
-	glow.emission_enabled = true
-	glow.emission = Color(0.3, 0.85, 1.0)
-	glow.emission_energy_multiplier = 4.0
-	var parts := [
-		[Vector3(0.07, 0.13, 0.42), Vector3(0, 0.02, 0.12), dark],
-		[Vector3(0.05, 0.1, 0.08), Vector3(0, -0.07, -0.02), dark],
-		[Vector3(0.075, 0.02, 0.3), Vector3(0, 0.09, 0.14), glow],
-	]
-	for p in parts:
+	var d := ArmeModele.maillages(k)
+	for n: String in ["corps", "mag", "rotor"]:
+		if d[n] == null: continue
 		var mi := MeshInstance3D.new()
-		var b := BoxMesh.new()
-		b.size = p[0]
-		mi.mesh = b
-		mi.position = p[1]
-		mi.material_override = p[2]
+		mi.name = n.capitalize()
+		mi.mesh = d[n]
+		mi.scale = Vector3.ONE * ech
+		if n == "rotor": mi.position = ArmeModele.AXE_ROTOR * ech
 		g.add_child(mi)
-	for s: float in [-1.0, 1.0]:
-		var c := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.018
-		cm.bottom_radius = 0.022
-		cm.height = 0.3
-		c.mesh = cm
-		c.material_override = dark
-		c.rotation.x = PI / 2
-		c.position = Vector3(s * 0.03, 0.03, 0.45)
-		g.add_child(c)
-		var tipm := MeshInstance3D.new()
-		var tm := CylinderMesh.new()
-		tm.top_radius = 0.02
-		tm.bottom_radius = 0.02
-		tm.height = 0.02
-		tipm.mesh = tm
-		tipm.material_override = glow
-		tipm.rotation.x = PI / 2
-		tipm.position = Vector3(s * 0.03, 0.03, 0.6)
-		g.add_child(tipm)
 	var fl := Flash.new()
-	fl.position = Vector3(0, 0.03, 0.62)
-	fl.name = "Flash"
-	g.add_child(fl)
-	return g
-
-static func _tex(f: String) -> Texture2D:
-	return load("res://assets/armes/" + f)
-
-static func model(k: String) -> Node3D:
-	if k == "laser": return _laser_model()
-	if not _meshes.has(k):
-		var mesh: Mesh = load("res://assets/armes/" + k + ".obj")
-		var m := StandardMaterial3D.new()
-		var inf: Dictionary = info()[k]
-		if k == "mg":
-			var mp: Dictionary = inf.maps
-			m.albedo_texture = _tex(mp.map)
-			m.normal_enabled = true
-			m.normal_texture = _tex(mp.normalMap)
-			m.metallic = 1.0
-			m.metallic_texture = _tex(mp.metalnessMap)
-			m.roughness_texture = _tex(mp.roughnessMap)
-			m.emission_enabled = true
-			m.emission_texture = _tex(mp.emissiveMap)
-		else:
-			m.albedo_texture = _tex(inf.tex)
-			m.roughness = 0.55
-			m.metallic = 0.25
-		mesh.surface_set_material(0, m)
-		_meshes[k] = mesh
-	var g := Node3D.new()
-	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[k]
-	g.add_child(mi)
-	var tip: Array = info()[k].tip
-	var fl := Flash.new()
-	fl.position = Vector3(tip[0], tip[1], tip[2])
-	fl.force = FEU.get(k, 1.0) * (1.6 if k == "pump" else 1.0)
+	fl.position = ArmeModele.POINTS[k].tip * ech
+	fl.force = FEU.get(k, 1.0) * (1.6 if k == "pump" else 1.0) * (1.2 if ech > 1.0 else 1.0)
 	fl.rafale = k == "minigun"
 	fl.name = "Flash"
 	g.add_child(fl)

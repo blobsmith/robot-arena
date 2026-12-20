@@ -6,7 +6,7 @@ extends CharacterBody3D
 # Repère local : avant = +Z.
 
 const HP := 500
-const SPEED := 10.0
+const SPEED := 16.0       # nettement plus rapide qu un robot au sprint
 const GRAV := 22.0
 const WHEEL_R := 0.825
 const AXLE := 3.45        # du centre aux essieux extrêmes
@@ -242,10 +242,10 @@ func _physics_process(dt: float) -> void:
 				spd = move_toward(spd, -4.0, dt * 10.0)
 			else:
 				var turn := wrapf(a - heading, -PI, PI)
-				heading = wrapf(heading + clampf(turn, -1.1 * dt, 1.1 * dt), -PI, PI)
+				heading = wrapf(heading + clampf(turn, -1.5 * dt, 1.5 * dt), -PI, PI)
 				var top := SPEED * (0.45 if absf(turn) > 0.9 else 1.0)
 				if wp == route.size() - 1: top = minf(top, maxf(3.0, to.length()))
-				spd = move_toward(spd, top, dt * 5.0)
+				spd = move_toward(spd, top, dt * (7.0 if top > spd else 12.0))
 	else:
 		spd = move_toward(spd, 0.0, dt * (14.0 if dead else 8.0))
 	want = Vector3(sin(heading), 0, cos(heading)) * spd
@@ -274,7 +274,7 @@ func _physics_process(dt: float) -> void:
 func _avoid() -> float:
 	var space := get_world_3d().direct_space_state
 	var side := Vector3(cos(heading), 0, -sin(heading))
-	var far := HALF + 9.0
+	var far := HALF + 12.0
 	var steer := 0.0
 	for k: float in [-1.0, 0.0, 1.0]:
 		var a: float = heading + k * 0.3

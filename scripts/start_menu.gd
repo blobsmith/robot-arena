@@ -29,9 +29,38 @@ var _stick_y := true
 
 # aperçu 3D
 var _vp: SubViewport
-var _turn: Node3D
-var _shown: Node3D
-var _ap: AnimationPlayer
+var _cam: Camera3D
+var _socle: Node3D
+var _shown: Modele
+var _yaw := 0.5
+
+# le robot du jeu lui-même (posture, arme tenue à deux mains), mais à part de la partie en cours
+class Modele extends Fighter:
+	var def: Dictionary
+
+	func _init(d: Dictionary) -> void:
+		def = d
+		perso_path = d.model
+		height = d.height
+		h_stand = d.h
+		h_crouch = d.hc
+		radius = d.r
+		bulk = d.bulk
+
+	func _ready() -> void:
+		super()
+		remove_from_group("fighters")      # ni cible, ni compté dans la partie
+		collision_layer = 0
+		collision_mask = 0
+		init_inv([Weapons.new_weapon(def.gun, 1)], {}, true)
+		for i in 30: pose(0.05)            # posture déjà en place à la première image
+
+	func _tune_model() -> void:
+		Perso.tune(model, def.id, def.paint, def.own)
+
+	func pose(dt: float) -> void:
+		animate(dt)
+		aura.visible = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -74,12 +103,13 @@ func _build_preview() -> void:
 	rim.light_energy = 2.5
 	rim.omni_range = 6.0
 	_vp.add_child(rim)
-	var cam := Camera3D.new()
-	cam.fov = 30
-	cam.position = Vector3(0, 1.75, 8.6)
-	cam.rotation.x = deg_to_rad(-4)
-	_vp.add_child(cam)
+	_cam = Camera3D.new()
+	_cam.fov = 30
+	_cam.rotation.x = deg_to_rad(-4)
+	_vp.add_child(_cam)
 	# socle
+	_socle = Node3D.new()
+	_vp.add_child(_socle)
 	var base_m := StandardMaterial3D.new()
 	base_m.albedo_color = Color("2b2f36")
 	base_m.metallic = 0.6
@@ -92,7 +122,7 @@ func _build_preview() -> void:
 	disc.mesh = cy
 	disc.material_override = base_m
 	disc.position.y = -0.06
-	_vp.add_child(disc)
+	_socle.add_child(disc)
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Ui.ORANGE
 	glow.emission_enabled = true
@@ -105,46 +135,28 @@ func _build_preview() -> void:
 	ring.mesh = tm
 	ring.material_override = glow
 	ring.position.y = 0.0
-	_vp.add_child(ring)
-	_turn = Node3D.new()
-	_turn.rotation.y = 0.5
-	_vp.add_child(_turn)
+	_socle.add_child(ring)
 
-# met le modèle du perso choisi sur le socle, à sa taille (même calcul que dans le jeu), en pose d'attente
+# met le perso choisi sur le socle, arme en main, dans la même posture que dans le jeu
 func _show_perso() -> void:
-	if _shown: _shown.queue_free()
+	if _shown:
+		_shown.hide()
+		_shown.queue_free()
 	var d := Perso.get_def(psel)
-	var holder := Node3D.new()
-	_turn.add_child(holder)
-	_shown = holder
-	var model := (load(d.model) as PackedScene).instantiate() as Node3D
-	holder.add_child(model)
-	_ap = model.find_children("*", "AnimationPlayer", true, false)[0]
-	var sk := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var own: Animation = _ap.get_animation(_ap.get_animation_list()[0])
-	var lib := AnimLib.build(own, sk.get_bone_rest(sk.find_bone("mixamorig_Hips")).origin.y)
-	for l in _ap.get_animation_library_list(): _ap.remove_animation_library(l)
-	_ap.add_animation_library("", lib)
-	Perso.tune(model, d.id, d.paint, d.own)
-	_ap.play("idle")
-	_ap.advance(0.0)
-	var y := func(n: String) -> float:
-		var b := sk.find_bone("mixamorig_" + n)
-		return sk.get_bone_global_pose(b).origin.y if b >= 0 else NAN
-	var top: float = y.call("HeadTop_End")
-	if is_nan(top): top = y.call("Head") * 1.08
-	var bot: float = minf(y.call("LeftToe_End"), y.call("RightToe_End"))
-	if is_nan(bot): bot = y.call("LeftFoot") - 0.05 * top
-	var k: float = d.height / (top - bot)
-	model.scale = Vector3(k * d.bulk, k, k * d.bulk)
-	model.position.y = -bot * k
-	# tous les persos tiennent dans le cadre : on recule un peu la caméra pour les grands
-	holder.scale = Vector3.ONE * (2.4 / maxf(2.4, d.height))
+	_shown = Modele.new(d)
+	_shown.yaw = _yaw
+	_vp.add_child(_shown)
+	# tous les persos tiennent dans le cadre : la caméra recule pour les grands, et le socle grandit avec eux
+	var f := maxf(1.0, d.height / 2.4)
+	_cam.position = Vector3(0, 1.75, 8.6) * f
+	_socle.scale = Vector3.ONE * f
 
 func _process(dt: float) -> void:
 	t += dt
 	size = get_viewport_rect().size
-	_turn.rotation.y += dt * 0.6
+	_yaw = wrapf(_yaw + dt * 0.6, -PI, PI)
+	_shown.yaw = _yaw
+	_shown.pose(dt)
 	# stick gauche : un cran par poussée
 	var ax := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
 	if absf(ax) < 0.3: _stick_x = true
@@ -264,9 +276,10 @@ func _draw() -> void:
 	# ---- perso : en grand à droite
 	var cx := (x + w + S.x) / 2.0
 	var cote := minf(S.y * 0.86, S.x - x - w - 60.0)
-	var ap := Rect2(cx - cote / 2, (S.y * 0.9 - cote) / 2, cote, cote)
+	var larg := cote * 1.45      # cadre plus large que haut : le canon n est pas coupé quand le robot tourne
+	var ap := Rect2(cx - larg / 2, (S.y * 0.9 - cote) / 2, larg, cote)
 	var ech := get_viewport().get_screen_transform().get_scale().x      # aperçu net quelle que soit la taille de l écran
-	var px := Vector2i(Vector2.ONE * clampf(cote * ech, 256.0, 2048.0))
+	var px := Vector2i(Vector2(1.45, 1.0) * clampf(cote * ech, 256.0, 2048.0))
 	if _vp.size != px: _vp.size = px
 	draw_texture_rect(_vp.get_texture(), ap, false)
 	_panel = Rect2(cx - cote * 0.28, ap.position.y, cote * 0.56, cote)
@@ -281,7 +294,7 @@ func _draw() -> void:
 	var d := Perso.get_def(psel)
 	var ny := S.y - 98.0
 	Ui.txt(self, Vector2(cx, ny), d.n, 58, Ui.CLAIR, 0, true, true)
-	Ui.txt(self, Vector2(cx, ny + 30), d.info, 20, Color(Ui.CLAIR, 0.75), 0, false, true)
+	Ui.txt(self, Vector2(cx, ny + 30), d.info + "  ·  " + Weapons.TYPES[d.gun].n, 20, Color(Ui.CLAIR, 0.75), 0, false, true)
 	var n := Perso.LIST.size()
 	for i in n:
 		var r := Rect2(cx - n * 17 + i * 34 + 2, ny + 50, 30, 5)

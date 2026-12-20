@@ -32,6 +32,8 @@ const CLIMB_SPEED := 6.5
 const CLIMB_MAX := 1.6           # durée max de grimpe (~10 m)
 const BOOST_T := 0.9
 const BOOST_SPEED := 22.0
+const V_COURSE := 5.2       # vitesses au sol (m/s)
+const V_SPRINT := 11.5
 var air_jump := false            # double saut encore disponible pendant ce saut
 var climb_t := -1.0              # >= 0 : en train de grimper
 var mantle_t := 0.0              # passage du rebord
@@ -131,6 +133,7 @@ func _set_def(i: int) -> void:
 	h_crouch = pdef.hc
 	radius = pdef.r
 	bulk = pdef.bulk
+	start_gun = [pdef.gun, 1]
 
 # change de perso en cours de route (après le menu de départ)
 func apply_perso(i: int) -> void:
@@ -140,6 +143,7 @@ func apply_perso(i: int) -> void:
 	(shape.shape as CapsuleShape3D).radius = radius
 	h = -1.0
 	_set_height(h_stand)
+	give_start()
 
 func _tune_model() -> void:
 	Perso.tune(model, pdef.id, pdef.paint, pdef.own)
@@ -321,8 +325,8 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("crouch"):
 		crouch = not crouch
 		if crouch: sprint = false
-	var sp := 1.5 if crouch else (7.2 if sprinting else 3.2)
-	if aiming: sp = minf(sp, 2.6)
+	var sp := 2.2 if crouch else (V_SPRINT if sprinting else V_COURSE)
+	if aiming: sp = minf(sp, 3.6)
 	sp *= 1.0 - 0.35 * frost   # le givre ralentit
 	life_t += dt
 	var jp := Input.is_action_just_pressed("jump")
@@ -385,7 +389,7 @@ func _physics_process(dt: float) -> void:
 		if hs > 1.0:
 			step_t -= dt
 			if step_t <= 0.0:
-				step_t = clampf(1.6 / hs, 0.26, 0.5)
+				step_t = clampf(2.2 / hs, 0.22, 0.5)
 				Sfx.at("step", global_position, -12.0, 1.0, 3.0)
 	air_t = 0.0 if is_on_floor() else air_t + dt
 	if global_position.y < -30: global_position = Vector3(0, 2, 0)
@@ -499,6 +503,13 @@ func beam_target() -> Vector3:
 	var o := cam.global_position + d * cam_t
 	var hh := _ray(o, d, 150.0)
 	return hh.position if hh else o + d * 150.0
+
+# l arme se règle sur ce qui est sous le viseur (jamais plus près que le bout du canon)
+func aim_point() -> Vector3:
+	var d := _aim_dir()
+	var o := cam.global_position + d * cam_t
+	var hh := _ray(o, d, 150.0)
+	return o + d * maxf(o.distance_to(hh.position) if hh else 150.0, 5.0)
 
 func _aim_dir() -> Vector3:
 	var cp := cos(pitch)

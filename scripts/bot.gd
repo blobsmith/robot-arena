@@ -12,21 +12,21 @@ extends Fighter
 
 const KINDS := {
 	"eclaireur": {"n": "Éclaireur", "height": 1.9, "h": 1.8, "hc": 1.3, "r": 0.4, "bulk": 0.9,
-		"hp": 75, "sh": 0, "speed": 6.6, "near": 3.0, "far": 10.0, "err": 0.05, "build": 0.0, "jump": 0.45,
+		"hp": 75, "sh": 0, "speed": 9.5, "near": 3.0, "far": 10.0, "err": 0.05, "build": 0.0, "jump": 0.45,
 		"guns": [["smg", 1], ["pump", 1]], "paint": [0.13, 0.85, 0.92],
 		"model": "res://assets/persos/saddy/saddy.fbx"},
 	"soldat": {"n": "Soldat", "height": 2.4, "h": 2.3, "hc": 1.6, "r": 0.48, "bulk": 1.0,
-		"hp": 100, "sh": 50, "speed": 5.2, "near": 8.0, "far": 30.0, "err": 0.05, "build": 0.7, "jump": 0.3,
+		"hp": 100, "sh": 50, "speed": 7.5, "near": 8.0, "far": 30.0, "err": 0.05, "build": 0.7, "jump": 0.3,
 		"guns": [["ar", 1], ["pistol", 0]], "paint": [0.6, 0.55, 0.75]},
 	"tireur": {"n": "Tireur d'élite", "height": 2.4, "h": 2.3, "hc": 1.6, "r": 0.48, "bulk": 0.92,
-		"hp": 90, "sh": 0, "speed": 4.6, "near": 35.0, "far": 90.0, "err": 0.015, "build": 0.0, "jump": 0.0,
+		"hp": 90, "sh": 0, "speed": 6.6, "near": 35.0, "far": 90.0, "err": 0.015, "build": 0.0, "jump": 0.0,
 		"guns": [["sniper", 2], ["pistol", 1]], "paint": [0.3, 0.5, 0.42]},
 	"colosse": {"n": "Colosse", "height": 3.2, "h": 3.05, "hc": 2.2, "r": 0.75, "bulk": 1.0,
-		"hp": 220, "sh": 100, "speed": 3.6, "near": 6.0, "far": 25.0, "err": 0.07, "build": 0.0, "jump": 0.0,
+		"hp": 220, "sh": 100, "speed": 5.0, "near": 6.0, "far": 25.0, "err": 0.07, "build": 0.0, "jump": 0.0,
 		"guns": [["minigun", 2], ["mg", 1]], "paint": [0.05, 0.15, 0.42],
 		"model": "res://assets/persos/mrv03/mrv03.fbx"},
 	"commando": {"n": "Commando", "height": 2.3, "h": 2.2, "hc": 1.55, "r": 0.46, "bulk": 1.0,
-		"hp": 110, "sh": 25, "speed": 5.4, "near": 7.0, "far": 26.0, "err": 0.045, "build": 0.0, "jump": 0.35,
+		"hp": 110, "sh": 25, "speed": 7.8, "near": 7.0, "far": 26.0, "err": 0.045, "build": 0.0, "jump": 0.35,
 		"guns": [["ar", 2], ["pump", 1]], "paint": [0.25, 0.0, 1.0],
 		"model": "res://assets/persos/militaire/militaire.fbx"},
 }
@@ -267,7 +267,7 @@ func _physics_process(dt: float) -> void:
 			if dash_t > 0:
 				dash_t -= dt
 				fwd = 1.0
-				sp = 12.0
+				sp = 15.0
 		# tireur : posté accroupi quand il voit sa cible, se déplace après un moment
 		if kind == "tireur":
 			if vis and dist > 15:

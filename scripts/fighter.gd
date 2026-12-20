@@ -9,7 +9,6 @@ signal died(by: Fighter)
 const GRAV := 22.0
 const H_STAND := 1.85
 const H_CROUCH := 1.3
-const UPPER := ["Spine1", "Spine2", "Neck", "Head", "Shoulder", "Arm", "Hand"]   # bones du haut du corps
 
 @export var perso_path := "res://assets/persos/robot/robot.fbx"
 @export var height := 1.85        # taille voulue du perso (mesurée sur sa pose d attente)
@@ -66,7 +65,6 @@ var fire_t := 0.0
 var kick := 0.0
 var bloom := 0.0
 var aiming := false
-var holster := false
 var building := false   # mode construction : armes rangées
 
 var model: Node3D
@@ -78,7 +76,9 @@ var bones := {}
 var held := {}          # modèles d'armes déjà créés
 var gun: Node3D = null  # arme affichée
 var up_w := 0.0         # poids de la posture de tir (haut du corps)
-var up_t := 0.0
+var droit_w := 0.0      # poids de la posture debout (jambes tendues)
+var tient_w := 0.0      # poids de la prise en main de l arme
+var vise := Vector3.ZERO   # point visé par le dernier tir
 var tint := Color.WHITE
 
 const SH_MAX := 100.0
@@ -122,9 +122,11 @@ func _ready() -> void:
 # charge le modèle du perso (perso_path) avec ses animations ; peut être rappelé pour changer de perso
 func _load_model() -> void:
 	if model:
+		for k in held: held[k].queue_free()      # autre perso, autre taille d armes
+		held.clear()
+		gun = null
 		model.free()
 		bones.clear()
-		_rl_cal = false
 		cur = ""
 	model = (load(perso_path) as PackedScene).instantiate()
 	add_child(model)
@@ -135,7 +137,7 @@ func _load_model() -> void:
 	for l in ap.get_animation_library_list(): ap.remove_animation_library(l)
 	ap.add_animation_library("", lib)
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	for b in ["Hips", "Spine", "Spine1", "Spine2", "RightHand", "LeftHand", "LeftArm", "RightForeArm", "Head", "LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"]:
+	for b in ["Hips", "Spine", "Spine1", "Spine2", "RightHand", "LeftHand", "LeftArm", "RightForeArm", "Head", "RightArm", "LeftForeArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"]:
 		bones[b] = sk.find_bone("mixamorig_" + b)
 	for m in model.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -144,6 +146,7 @@ func _load_model() -> void:
 	_play("idle", 1.0)
 	ap.advance(0.0)
 	_fit_height()
+	_calib_mains()
 
 func _tune_model() -> void:
 	pass
@@ -319,7 +322,13 @@ func _finish_reload() -> void:
 func muzzle_pos() -> Vector3:
 	if gun and gun.visible:
 		var fl := gun.get_node_or_null("Flash")
-		if fl: return fl.global_position
+		if fl:
+			# l arme est longue : si un mur (ou un ennemi) est plus près que le bout du canon, le tir part de devant lui
+			var c := global_position + Vector3(0, h - 0.5, 0)
+			var v: Vector3 = fl.global_position - c
+			if v.length() < 0.2: return fl.global_position
+			var hh := _ray(c, v.normalized(), v.length())
+			return hh.position - v.normalized() * 0.1 if hh else fl.global_position
 	var f := Vector3(sin(yaw), 0, cos(yaw))
 	var r := Vector3(-cos(yaw), 0, sin(yaw))
 	return global_position + r * 0.3 + f * 0.5 + Vector3(0, h - 0.5, 0)
@@ -340,6 +349,11 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	if not is_on_floor(): sp *= 1.6
 	if crouch: sp *= 0.75
 	sp += err
+	# l arme se met en joue tout de suite : même la première balle part du canon
+	vise = aim_point() if self is Player else o + d * 60.0
+	up_w = 1.0
+	tient_w = 1.0
+	if sk and is_inside_tree(): _tenir_arme()
 	var mz := muzzle_pos()
 	if gun and gun.has_node("Flash"): (gun.get_node("Flash") as Flash).fire()
 	kick = 1.0 if w.has("pel") else (0.8 if it.t == "minigun" else 0.55)
@@ -429,6 +443,12 @@ func _make_beam() -> void:
 	beam_light.light_color = Color(0.3, 0.7, 1.0)
 	beam_light.omni_range = 6.0
 	add_child(beam_light)
+
+# point que l arme doit viser (le joueur le remplace par ce qui est sous le viseur)
+func aim_point() -> Vector3:
+	if fire_t > 0 and vise != Vector3.ZERO: return vise
+	var cp := cos(pitch)
+	return global_position + Vector3(0, h - 0.5, 0) + Vector3(sin(yaw) * cp, sin(pitch), cos(yaw) * cp) * 60.0
 
 # point visé par le rayon (le joueur le remplace par le point sous le viseur)
 func beam_target() -> Vector3:
@@ -580,7 +600,7 @@ func animate(dt: float) -> void:
 	elif not is_on_floor() and air_t > 0.12: n = "jump"
 	elif spd > 0.3:
 		if crouch: n = "crouch_walk"
-		elif spd > 5.0: n = "sprint"
+		elif spd > 6.0: n = "sprint"
 		elif spd > 1.7: n = "run"
 		elif ar > 2.3: n = "back"
 		elif ar > 0.6: n = "strafe_l" if mdir > 0 else "strafe_r"
@@ -604,11 +624,11 @@ func animate(dt: float) -> void:
 		ts = spd / maxf(nat.get(n, 1.0) * hips_h * anim_k, 0.3)
 		if (n.ends_with("run") or n.ends_with("walk") or n == "sprint" or n == "crouch_walk") and ar > 1.9: ts = -ts
 		ts = signf(ts) * clampf(absf(ts), 0.25, 1.8)
-	holster = n == "sprint"
 	tw = lerp_angle(tw, t, minf(1.0, dt * 10))
 	model.transform = Transform3D(Basis(Vector3.UP, face_yaw if face_lock else yaw + tw) * Basis.from_scale(_mscale), Vector3(0, _my, 0))
 	_play(n, ts)
 	ap.advance(dt)
+	_debout(dt)
 	if seated and alive:
 		_sit_legs()
 		# le corps penche avec le buggy : rotation autour du bassin (qui reste sur le coussin)
@@ -628,59 +648,80 @@ func animate(dt: float) -> void:
 		headlight.global_position = global_position + Vector3(0, h - 0.5, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.6
 		headlight.look_at(headlight.global_position + Vector3(sin(yaw) * cos(pitch), sin(pitch) - 0.15, cos(yaw) * cos(pitch)), Vector3.UP)
 	_upper_body(dt)
-	_grip_lh = _hand("LeftHand") if alive else Vector3.ZERO
+	_update_held(dt)
+	tient_w = lerpf(tient_w, 1.0 if gun and gun.visible else 0.0, minf(1.0, dt * 12))
 	_reload_anim()
-	_update_held()
+	_tenir_arme()
 
-# posture de tir sur le haut du corps, puis torsion et inclinaison vers la visée
+# torsion et inclinaison du buste vers la visée
 func _upper_body(dt: float) -> void:
 	if not alive: return
-	if not _rl_cal: _calib_reload()
-	var w := wpn()
-	var gunh: bool = w.has("dmg")
-	var want := 1.0 if (gunh and alive and not holster and not building and (fire_t > 0 or aiming) and not cur.ends_with("fire")) else 0.0
-	up_w = lerpf(up_w, want, minf(1.0, dt * 12))
-	var pre := _posture()
-	up_t += dt
-	if up_w > 0.01:
-		var fa := "p_fire" if pre == "p_" else "fire"
-		if ap.has_animation(fa): _overlay(fa, fmod(up_t, ap.get_animation(fa).length), up_w)
-	# torsion : le haut du corps regarde dans la direction de visée même si les jambes vont ailleurs
-	var spines := [bones.Spine, bones.Spine1, bones.Spine2]
-	var aim_turn := -tw if not holster else 0.0
-	var right := Basis(Vector3.UP, aim_turn) * Vector3(-1, 0, 0)
-	var bend := pitch * (0.8 if gunh and not holster else 0.3)
-	for b in spines:
+	var gunh: bool = wpn().has("dmg")
+	var want := 1.0 if (gunh and not building and (fire_t > 0 or aiming)) else 0.0
+	up_w = lerpf(up_w, want, minf(1.0, dt * 16))
+	# le haut du corps regarde dans la direction de visée même si les jambes vont ailleurs ;
+	# en joue, l épaule droite avance avec le bras qui tient l arme
+	var profil := 0.35 * up_w
+	var aim_turn := -tw + profil
+	var right := Basis(Vector3.UP, aim_turn - profil) * Vector3(-1, 0, 0)
+	var bend := pitch * (0.8 if gunh else 0.3)
+	for b: int in [bones.Spine, bones.Spine1, bones.Spine2]:
 		if b < 0: continue
 		_rotate_bone(b, Quaternion(Vector3.UP, aim_turn / 3.0))
 		_rotate_bone(b, Quaternion(right, bend / 3.0))
+	if bones.Head >= 0: _rotate_bone(bones.Head, Quaternion(Vector3.UP, -profil))      # la tête reste face à la cible
 
-func _overlay(anim: String, time: float, wgt: float) -> void:
-	if not ap.has_animation(anim): return
-	var a := ap.get_animation(anim)
-	for i in a.get_track_count():
-		if a.track_get_type(i) != Animation.TYPE_ROTATION_3D: continue
-		var bn := String(a.track_get_path(i)).get_slice(":", 1)
-		var ok := false
-		for u in UPPER:
-			if bn.contains(u): ok = true; break
-		if not ok: continue
-		var b := sk.find_bone(bn)
-		if b < 0: continue
-		var q := a.rotation_track_interpolate(i, time)
-		sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(q, wgt))
+# ---------------- debout à l arrêt : les clips d attente gardent les genoux pliés, on rapproche les pieds et on déplie les jambes
+func _debout(dt: float) -> void:
+	var ok := alive and not seated and not crouch and spd <= 0.3 and cur.ends_with("idle")
+	droit_w = lerpf(droit_w, 1.0 if ok else 0.0, minf(1.0, dt * 8))
+	if droit_w < 0.01 or not alive or seated: return
+	var pieds := []
+	var monte := INF      # hauteur que le bassin peut prendre avec les deux pieds au sol
+	for c: String in ["Left", "Right"]:
+		if bones[c + "UpLeg"] < 0 or bones[c + "Leg"] < 0 or bones[c + "Foot"] < 0: return
+		var a := _os(c + "UpLeg")
+		var b := _os(c + "Leg")
+		var p := _os(c + "Foot")
+		var L := (a.distance_to(b) + b.distance_to(p)) * 0.996
+		# pied ramené vers la verticale de la hanche
+		p = Vector3(lerpf(p.x, a.x, 0.35 * droit_w), p.y, lerpf(p.z, a.z, 0.6 * droit_w))
+		pieds.append(p)
+		monte = minf(monte, sqrt(maxf(L * L - Vector2(p.x - a.x, p.z - a.z).length_squared(), 0.0)) - (a.y - p.y))
+	monte = maxf(monte, 0.0) * droit_w
+	for i in 2:
+		var c: String = ["Left", "Right"][i]
+		var pied := sk.get_bone_global_pose(bones[c + "Foot"]).basis.get_rotation_quaternion()
+		_membre(bones[c + "UpLeg"], bones[c + "Leg"], bones[c + "Foot"], pieds[i] - Vector3(0, monte, 0), Vector3(0, 0, 1), 1.0)
+		_oriente(bones[c + "Foot"], pied, 1.0)
+	model.position.y += monte * _mscale.y
 
-# comme _overlay mais seulement les bras (le buste garde la torsion de visée)
-func _overlay_arms(anim: String, time: float, wgt: float) -> void:
-	if wgt <= 0.001: return
-	var a := ap.get_animation(anim)
-	for i in a.get_track_count():
-		if a.track_get_type(i) != Animation.TYPE_ROTATION_3D: continue
-		var bn := String(a.track_get_path(i)).get_slice(":", 1)
-		if not (bn.contains("Arm") or bn.contains("Hand") or bn.contains("Shoulder")): continue
-		var b := sk.find_bone(bn)
-		if b < 0: continue
-		sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(a.rotation_track_interpolate(i, time), wgt))
+# position d un os dans le repère du squelette
+func _os(n: String) -> Vector3:
+	return sk.get_bone_global_pose(bones[n]).origin
+
+# donne à un os une orientation voulue (repère du squelette)
+func _oriente(b: int, q: Quaternion, w: float) -> void:
+	var g := sk.get_bone_global_pose(b).basis.get_rotation_quaternion()
+	_rotate_bone(b, Quaternion.IDENTITY.slerp((q * g.inverse()).normalized(), w))
+
+# membre à deux os (bras ou jambe) : amène son bout sur la cible, le coude ou le genou se plie du côté « pole »
+func _membre(a: int, b: int, c: int, cible: Vector3, pole: Vector3, w: float) -> void:
+	var pa := sk.get_bone_global_pose(a).origin
+	var pb := sk.get_bone_global_pose(b).origin
+	var pc := sk.get_bone_global_pose(c).origin
+	var l1 := pa.distance_to(pb)
+	var l2 := pb.distance_to(pc)
+	var v := cible - pa
+	var d := clampf(v.length(), absf(l1 - l2) * 1.02 + 0.001, (l1 + l2) * 0.998)
+	var u := v.normalized()
+	var ca := clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
+	var cote := (pole - u * pole.dot(u)).normalized()
+	var coude := pa + u * ca * l1 + cote * sqrt(1.0 - ca * ca) * l1
+	_rotate_bone(a, Quaternion.IDENTITY.slerp(Quaternion((pb - pa).normalized(), (coude - pa).normalized()), w))
+	pb = sk.get_bone_global_pose(b).origin
+	pc = sk.get_bone_global_pose(c).origin
+	_rotate_bone(b, Quaternion.IDENTITY.slerp(Quaternion((pc - pb).normalized(), (pa + u * d - pb).normalized()), w))
 
 # ---------------- pose assise : cuisses vers l avant (légèrement écartées), tibias vers le bas et l avant, pieds à plat
 func _sit_legs() -> void:
@@ -728,12 +769,13 @@ func _rotate_bone(b: int, r: Quaternion) -> void:
 
 # ---------------- rechargement animé (sans clip : l arme et le bras gauche sont animés par le code)
 var reload_dur := 1.0
-var _grip_lh := Vector3.ZERO
 var _mag_out := false
 var _mag_in := false
-var _mag_hand: MeshInstance3D
-var _rl_cal := false       # clip : décalage main droite -> arme mesuré au début du rechargement
-var _rl_rel := Basis()
+var _mag_hand: Node3D
+var _mag_type := ""
+var _gauche := Vector3.ZERO      # où va la main gauche pendant le rechargement (zéro : sur l arme)
+var _mains := {}                 # orientation de chaque main par rapport à l arme (lue sur le clip de tir)
+var _doigts := []                # doigts refermés sur l arme : [os, rotation]
 
 func _reload_u() -> float:
 	return 1.0 - reload_t / maxf(reload_dur, 0.01) if reload_t > 0.0 and reload_slot == slot else -1.0
@@ -744,26 +786,20 @@ func _reload_env() -> float:
 	if u < 0.0: return 0.0
 	return smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.85, 1.0, u))
 
-# point du chargeur sur l arme (sous la carcasse ; dans la poignée pour le pistolet)
+# point du chargeur sur l arme
 func _mag_point() -> Vector3:
-	if gun == null: return global_position + Vector3.UP * h * 0.6
 	var it = cur_item()
-	var z := 0.0
-	if it != null and it.t != "pistol":
-		var inf: Dictionary = Weapons.info().get(it.t, {})
-		z = float(inf.get("tip", [0, 0, 0.5])[2]) * 0.3
-	return gun.global_transform * Vector3(0, -0.12, z)
+	if gun == null or it == null: return global_position + Vector3.UP * h * 0.6
+	return gun.global_transform * (Weapons.chargeur(it.t) * _taille(it.t))
 
-func _mag_mesh(sz: Vector3) -> MeshInstance3D:
+# copie du chargeur de l arme en main, centrée sur son milieu
+func _mag_mesh() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = sz
-	mi.mesh = b
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("2a2c30")
-	m.metallic = 0.6
-	m.roughness = 0.4
-	mi.material_override = m
+	var t: String = cur_item().t
+	mi.mesh = (gun.get_node("Mag") as MeshInstance3D).mesh
+	mi.scale = Vector3.ONE * _taille(t)
+	mi.position = -Weapons.chargeur(t) * _taille(t)
+	mi.layers = 2
 	return mi
 
 # chargeur vide qui tombe au sol puis disparaît
@@ -773,134 +809,176 @@ func _drop_mag(p: Vector3) -> void:
 	rb.collision_mask = 1
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.04, 0.14, 0.07)
+	bs.size = Vector3(0.07, 0.22, 0.12)
 	cs.shape = bs
 	rb.add_child(cs)
-	rb.add_child(_mag_mesh(bs.size))
+	rb.add_child(_mag_mesh())
 	get_parent().add_child(rb)
-	rb.global_position = p
+	rb.global_transform = Transform3D(gun.global_basis.orthonormalized(), p)
 	rb.linear_velocity = Vector3(randf_range(-0.5, 0.5), -1.0, randf_range(-0.5, 0.5)) + velocity * 0.5
 	rb.angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
 	get_tree().create_timer(4.0, false).timeout.connect(rb.queue_free)
 
-# bras gauche : va au chargeur, le retire, en prend un neuf à la ceinture, l enclenche, revient sur l arme
+# main gauche : va au chargeur, le retire, en prend un neuf à la ceinture, l enclenche, revient sur l arme
 func _reload_anim() -> void:
 	var u := _reload_u()
+	_gauche = Vector3.ZERO
 	if _mag_hand: _mag_hand.visible = false
-	if u < 0.0 or not alive or building or bones.get("LeftArm", -1) < 0: return
+	if u < 0.0 or not alive or building or gun == null or not gun.visible: return
 	var mp := _mag_point()
 	var rt := Vector3(-cos(yaw), 0, sin(yaw))
 	var fw := Vector3(sin(yaw), 0, cos(yaw))
 	var pouch := global_position + Vector3.UP * h * 0.48 - rt * (radius * bulk * 0.8) + fw * 0.12
-	var grip := _grip_lh
-	var target := grip
-	if u < 0.3: target = grip.lerp(mp, smoothstep(0.15, 0.3, u))
-	elif u < 0.48: target = mp.lerp(pouch, smoothstep(0.3, 0.48, u))
-	elif u < 0.7: target = pouch.lerp(mp, smoothstep(0.5, 0.7, u))
-	else: target = mp.lerp(grip, smoothstep(0.72, 0.88, u))
+	var grip := _prise_avant
+	if u < 0.3: _gauche = grip.lerp(mp, smoothstep(0.1, 0.3, u))
+	elif u < 0.48: _gauche = mp.lerp(pouch, smoothstep(0.3, 0.48, u))
+	elif u < 0.7: _gauche = pouch.lerp(mp, smoothstep(0.5, 0.7, u))
+	else: _gauche = mp.lerp(grip, smoothstep(0.72, 0.92, u))
 	# chargeur vide qui tombe, chargeur neuf dans la main, clic quand il s enclenche
 	if u >= 0.3 and not _mag_out:
 		_mag_out = true
-		_drop_mag(mp)
+		if gun.has_node("Mag") and cur_item().t != "rpg": _drop_mag(mp)      # la roquette, elle, est partie
 	if u >= 0.7 and not _mag_in:
 		_mag_in = true
 		kick = maxf(kick, 0.5)
 		Sfx.at("hit_metal", mp, -10.0, 0.7, 3.0)
-	# clip Mixamo « reload » présent dans assets/anims : il pilote les bras (épaules, bras, mains, doigts)
-	var rc := _reload_clip()
-	if rc != "":
-		var ra := ap.get_animation(rc)
-		_overlay_arms(rc, u * ra.length, _reload_env())
-		_show_new_mag(u)
-		return
-	var wgt := smoothstep(0.12, 0.25, u) * (1.0 - smoothstep(0.75, 0.9, u))
-	if wgt <= 0.001: return
-	# rotation de l épaule pour amener la main vers la cible
-	var sh_b: int = bones.LeftArm
-	var sp := sk.global_transform * sk.get_bone_global_pose(sh_b).origin
-	var hp := _hand("LeftHand")
-	var a := (hp - sp)
-	var b2 := (target - sp)
-	if a.length() < 0.01 or b2.length() < 0.01: return
-	var q_world := Quaternion(a.normalized(), b2.normalized())
-	var sk_basis := sk.global_transform.basis.get_rotation_quaternion()
-	var q_sk := sk_basis.inverse() * q_world * sk_basis
-	_rotate_bone(sh_b, Quaternion.IDENTITY.slerp(q_sk, wgt))
 	_show_new_mag(u)
 
-# une fois par perso : on pose le clip de tir (arme en joue droit devant), on lit l orientation de la main droite,
-# on en déduit le décalage main -> arme, puis on remet la pose comme avant
-func _calib_reload() -> void:
-	_rl_cal = true
-	if _reload_clip() == "" or not ap.has_animation("fire") or bones.get("RightHand", -1) < 0: return
+# une fois par perso : on pose le clip de tir (arme en joue droit devant) pour lire comment les mains et les doigts
+# se placent autour d une arme, puis on remet la pose comme avant
+func _calib_mains() -> void:
+	_mains.clear()
+	_doigts.clear()
+	if not ap.has_animation("fire"): return
 	var saved := {}
 	for b in sk.get_bone_count(): saved[b] = sk.get_bone_pose_rotation(b)
-	_overlay("fire", 0.0, 1.0)
-	var hb := (sk.global_transform.basis.orthonormalized() * sk.get_bone_global_pose(bones.RightHand).basis.orthonormalized())
-	var fw := sk.global_transform.basis.orthonormalized() * Vector3(0, 0, 1)
-	fw.y = 0
-	_rl_rel = hb.inverse() * Basis.looking_at(fw.normalized(), Vector3.UP, true)
+	var a := ap.get_animation("fire")
+	for i in a.get_track_count():
+		if a.track_get_type(i) != Animation.TYPE_ROTATION_3D: continue
+		var bn := String(a.track_get_path(i)).get_slice(":", 1)
+		var b := sk.find_bone(bn)
+		if b < 0: continue
+		var q := a.rotation_track_interpolate(i, 0.0)
+		sk.set_bone_pose_rotation(b, q)
+		if bn.contains("Hand") and not bn.ends_with("Hand"): _doigts.append([b, q, bn.contains("Left")])
+	for c: String in ["LeftHand", "RightHand"]:
+		if bones[c] >= 0: _mains[c] = sk.get_bone_global_pose(bones[c]).basis.get_rotation_quaternion()
 	for b in saved: sk.set_bone_pose_rotation(b, saved[b])
-
-func _reload_clip() -> String:
-	var rc := "p_reload" if _posture() == "p_" and ap.has_animation("p_reload") else "reload"
-	return rc if ap.has_animation(rc) else ""
 
 # chargeur neuf dans la main gauche entre la ceinture et l arme
 func _show_new_mag(u: float) -> void:
-	if u >= 0.48 and u < 0.7:
-		if _mag_hand == null:
-			_mag_hand = _mag_mesh(Vector3(0.04, 0.14, 0.07))
-			_mag_hand.top_level = true
-			add_child(_mag_hand)
-		_mag_hand.visible = true
-		_mag_hand.global_transform = Transform3D(Basis(Vector3.UP, yaw), _hand("LeftHand") + Vector3.UP * 0.05)
+	if u < 0.48 or u >= 0.7 or not gun.has_node("Mag"): return
+	var t: String = cur_item().t
+	if _mag_hand == null or _mag_type != t:
+		if _mag_hand: _mag_hand.queue_free()
+		_mag_type = t
+		_mag_hand = Node3D.new()
+		_mag_hand.top_level = true
+		_mag_hand.add_child(_mag_mesh())
+		add_child(_mag_hand)
+	_mag_hand.visible = true
+	_mag_hand.global_transform = Transform3D(Basis(Vector3.UP, yaw), _hand("LeftHand") + Vector3.UP * 0.05)
 
 func _hand(b: String) -> Vector3:
 	return sk.global_transform * sk.get_bone_global_pose(bones[b]).origin
 
-# arme dans la main droite, orientée vers la main gauche et la visée (comme updateHeld en JS)
-func _update_held() -> void:
+# arme proportionnée au robot qui la tient
+func _taille(k: String) -> float:
+	return Weapons.TAILLE.get(k, 1.0) * clampf(height / 2.4, 0.8, 1.25)
+
+# choisit l arme affichée (une par type, créée au premier usage)
+var _tours := 0.0
+func _update_held(dt: float) -> void:
 	var it = cur_item()
 	var k: String = it.t if it != null else ""
 	var want_gun: Node3D = null
 	if k != "":
 		if not held.has(k):
-			held[k] = Weapons.model(k)
+			held[k] = Weapons.model(k, _taille(k))
 			held[k].top_level = true
 			for hm in (held[k] as Node).find_children("*", "MeshInstance3D", true, false): (hm as MeshInstance3D).layers = 2
 			add_child(held[k])
 		want_gun = held[k]
 	if gun and gun != want_gun: gun.visible = false
 	gun = want_gun
-	var show := alive and not building
-	if gun: gun.visible = show and not holster
-	var rh := _hand("RightHand")
-	var lh := _grip_lh if _grip_lh != Vector3.ZERO else _hand("LeftHand")
-	var cp := cos(pitch)
-	var f := Vector3(sin(yaw) * cp, sin(pitch), cos(yaw) * cp)
-	if gun and gun.visible:
-		var aim_dir := ((lh - rh).normalized() * 0.45 + f).normalized()
-		var dir := aim_dir
-		# hors visée / tir : l arme suit l avant-bras (coude -> main), poignet un peu cassé vers l avant
-		if bones.get("RightForeArm", -1) >= 0 and up_w < 0.99:
-			var fa := (rh - _hand("RightForeArm")).normalized()
-			var fw := Vector3(sin(yaw), 0, cos(yaw))
-			var rest := (fa + fw * 0.7).normalized()
-			dir = rest.slerp(aim_dir, up_w).normalized()
-		var upv := (Vector3.UP + Vector3(sin(yaw), 0, cos(yaw)) * 0.6).normalized() if absf(dir.y) > 0.8 else Vector3.UP
-		var tr := Transform3D(Basis.looking_at(dir, upv, true), rh)
-		if kick > 0:
-			tr = tr.translated_local(Vector3(0, 0, -kick * 0.08)).rotated_local(Vector3.RIGHT, -kick * 0.14)
-		# rechargement : l arme s incline (canon vers le bas) et pivote pour présenter le chargeur
-		var e := _reload_env()
-		var rh_b := sk.get_bone_global_pose(bones.RightHand).basis.orthonormalized()
-		rh_b = sk.global_transform.basis.orthonormalized() * rh_b
-		if e > 0.0 and _reload_clip() != "":
-			# avec le clip : l arme suit la rotation de la main droite (décalage main -> arme mesuré sur la pose de tir)
-			if _rl_cal:
-				var hb := (rh_b * _rl_rel).orthonormalized()
-				tr.basis = Basis(tr.basis.get_rotation_quaternion().slerp(hb.get_rotation_quaternion(), e))
-		elif e > 0.0:
-			tr = tr.translated_local(Vector3(0, -0.04 * e, -0.06 * e)).rotated_local(Vector3.RIGHT, 0.5 * e).rotated_local(Vector3(0, 0, 1), -0.7 * e)
-		gun.global_transform = tr
+	if gun == null: return
+	gun.visible = alive and not building
+	# chargeur absent pendant qu on le change ; roquette absente une fois tirée
+	var mg := gun.get_node_or_null("Mag") as Node3D
+	if mg:
+		var u := _reload_u()
+		mg.visible = not (u >= 0.3 and u < 0.7) and not (k == "rpg" and it.mag <= 0 and u < 0.7)
+	# canons du minigun : ils s emballent au tir et ralentissent doucement
+	var ro := gun.get_node_or_null("Rotor") as Node3D
+	if ro:
+		_tours = move_toward(_tours, 26.0 if fire_t > 0.25 else 0.0, dt * (90.0 if fire_t > 0.25 else 18.0))
+		ro.rotation.z = wrapf(ro.rotation.z + _tours * dt, -PI, PI)
+
+# L arme est placée d abord (au repos : au bout du bras droit, le long du corps ; en joue : pointée exactement sur la cible),
+# puis les bras viennent la tenir : un seul suffit, même pour tirer (ce sont des robots) ; la main gauche ne sert qu à recharger.
+var _prise_avant := Vector3.ZERO
+func _tenir_arme() -> void:
+	if not alive or bones.RightArm < 0 or bones.LeftArm < 0 or bones.RightForeArm < 0 or bones.LeftForeArm < 0: return
+	var st := sk.global_transform
+	var inv_st: Transform3D = st.affine_inverse()
+	var sq := st.basis.orthonormalized().get_rotation_quaternion()
+	var fw := Vector3(sin(yaw), 0, cos(yaw))
+	var rt := Vector3(-cos(yaw), 0, sin(yaw))
+	var la := _hand("RightArm").distance_to(_hand("RightForeArm")) + _hand("RightForeArm").distance_to(_hand("RightHand"))
+	var arme := gun != null and gun.visible
+	# à l arrêt, un bras qui ne tient rien pend le long du corps
+	var deux := _reload_env()      # la main gauche aide
+	for c: String in ["Left", "Right"]:
+		var vide := (1.0 if seated else droit_w) * (1.0 - tient_w * (1.0 if c == "Right" else deux))
+		if vide > 0.01 and not (arme and c == "Right"):
+			var sg := 1.0 if c == "Right" else -1.0
+			var m := _hand(c + "Arm") + (rt * sg * 0.26 + Vector3.DOWN * (0.66 if seated else 0.91) + fw * (0.55 if seated else 0.12)) * la      # assis : main vers le genou
+			_membre(bones[c + "Arm"], bones[c + "ForeArm"], bones[c + "Hand"], inv_st * m, sq.inverse() * (rt * sg * 0.6 - fw), vide)
+	if not arme: return
+	var t: String = cur_item().t
+	var ech := _taille(t)
+	# place de la main droite, depuis l épaule, en longueurs de bras : [à droite, en haut, devant]
+	var bas := Vector3(0.34, -0.86, 0.22)
+	var joue := Vector3(0.04, -0.22, 0.76)
+	if t == "minigun": joue = Vector3(0.12, -0.52, 0.66)
+	elif t == "rpg":
+		bas = Vector3(0.05, -0.16, 0.36)
+		joue = Vector3(-0.10, -0.12, 0.48)
+	elif t == "pistol": joue = Vector3(0.0, -0.10, 0.92)
+	if seated: bas = joue
+	var e := _reload_env()
+	var pl: Vector3 = bas.lerp(joue, maxf(up_w, e * 0.7))
+	var m := _hand("RightArm") + (rt * pl.x + Vector3.UP * pl.y + fw * pl.z) * la - fw * kick * 0.05 * ech
+	_membre(bones.RightArm, bones.RightForeArm, bones.RightHand, inv_st * m, sq.inverse() * (rt * 0.7 + Vector3.DOWN - fw * 0.5), tient_w)
+	var o := _hand("RightHand")
+	# direction au repos : devant, un peu vers la gauche et vers le bas ; en joue : du bout du canon vers le point visé
+	var repos := (fw - rt * 0.06 + Vector3.DOWN * 0.30).normalized()
+	if t == "rpg": repos = (fw + Vector3.UP * 0.3).normalized()
+	elif seated: repos = (fw - rt * 0.1).normalized()
+	var cible := aim_point() if up_w > 0.01 else o + repos * 30.0
+	var bout: Vector3 = (gun.get_node("Flash") as Node3D).position if gun.has_node("Flash") else Vector3(0, 0, 0.5)
+	var dir := (cible - o).normalized()
+	for k in 3: dir = (cible - Basis.looking_at(dir, _haut(dir), true) * Vector3(bout.x, bout.y, 0) - o).normalized()
+	if up_w < 0.999: dir = repos.slerp(dir, up_w).normalized()
+	var bg := Basis.looking_at(dir, _haut(dir), true)
+	if e > 0.0:      # rechargement : canon vers le haut, arme basculée pour présenter le chargeur
+		bg = bg * Basis(Vector3.RIGHT, -0.35 * e) * Basis(Vector3(0, 0, 1), -0.5 * e)
+	gun.global_transform = Transform3D(bg, o)
+	var gq := sq.inverse() * bg.get_rotation_quaternion()
+	if _mains.has("RightHand"): _oriente(bones.RightHand, gq * _mains.RightHand, tient_w)
+	# main gauche : le plus loin possible sous le canon, sans dépasser la longueur du bras
+	var pr := Weapons.prise(t) * ech
+	var ep := _hand("LeftArm")
+	var lg := (ep.distance_to(_hand("LeftForeArm")) + _hand("LeftForeArm").distance_to(_hand("LeftHand"))) * 0.97
+	for k in 8:
+		_prise_avant = o + bg * Vector3(pr.x, pr.y, lerpf(pr.z, 0.06 * ech, k / 7.0))
+		if _prise_avant.distance_to(ep) <= lg: break
+	var g := _gauche if _gauche != Vector3.ZERO else _prise_avant
+	# arme hors de portée de la main gauche : le bras reste le long du corps au lieu de se tendre dans le vide
+	g = g.lerp(ep + (Vector3.DOWN * 0.92 + fw * 0.18 - rt * 0.18) * lg, smoothstep(1.04, 1.2, g.distance_to(ep) / lg))
+	_membre(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, inv_st * g, sq.inverse() * (-rt * 0.6 + Vector3.DOWN), tient_w * deux)
+	if _mains.has("LeftHand"): _oriente(bones.LeftHand, gq * _mains.LeftHand, tient_w * deux)
+	for d: Array in _doigts: sk.set_bone_pose_rotation(d[0], sk.get_bone_pose_rotation(d[0]).slerp(d[1], tient_w * (deux if d[2] else 1.0)))
+
+static func _haut(d: Vector3) -> Vector3:
+	return Vector3.UP if absf(d.y) < 0.95 else Vector3(-d.x, 0.2, -d.z).normalized()

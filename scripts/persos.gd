@@ -1,20 +1,20 @@
 class_name Perso
 # Persos jouables (choisis dans le menu de départ) et peinture des modèles.
-# Tous les persos ont la même vie, le même bouclier et la même vitesse : seuls le look et la taille changent.
+# Tous les persos ont la même vie, le même bouclier et la même vitesse : le look, la taille et l arme de départ (gun) changent.
 # (Le Colosse joueur est plus petit que le Colosse ennemi pour passer les portes et entrer dans les habitats.)
 
 const LIST := [
-	{"id": "robot", "n": "Robot", "info": "Le robot blanc d'origine", "model": "res://assets/persos/robot/robot.fbx",
+	{"id": "robot", "gun": "ar", "n": "Yéti", "info": "Grand robot blanc, à l'aise partout", "model": "res://assets/persos/robot/robot.fbx",
 		"height": 2.4, "h": 2.3, "hc": 1.6, "r": 0.48, "bulk": 1.0, "paint": [0.0, 0.0, 0.92], "own": false},
-	{"id": "eclaireur", "n": "Éclaireur", "info": "Petit et agile, plus dur à toucher", "model": "res://assets/persos/saddy/saddy.fbx",
+	{"id": "eclaireur", "gun": "smg", "n": "Éclaireur", "info": "Petit et agile, plus dur à toucher", "model": "res://assets/persos/saddy/saddy.fbx",
 		"height": 1.9, "h": 1.8, "hc": 1.3, "r": 0.4, "bulk": 0.9, "paint": [0.13, 0.85, 0.92], "own": true},
-	{"id": "commando", "n": "Commando", "info": "Robot militaire en armure", "model": "res://assets/persos/militaire/militaire.fbx",
+	{"id": "commando", "gun": "sniper", "n": "Commando", "info": "Robot militaire en armure", "model": "res://assets/persos/militaire/militaire.fbx",
 		"height": 2.3, "h": 2.2, "hc": 1.55, "r": 0.46, "bulk": 1.0, "paint": [0.25, 0.0, 1.0], "own": true},
-	{"id": "colosse", "n": "Colosse", "info": "Gros robot lourd et massif", "model": "res://assets/persos/mrv03/mrv03.fbx",
+	{"id": "colosse", "gun": "minigun", "n": "Colosse", "info": "Gros robot lourd et massif", "model": "res://assets/persos/mrv03/mrv03.fbx",
 		"height": 2.55, "h": 2.45, "hc": 1.75, "r": 0.55, "bulk": 1.1, "paint": [0.05, 0.15, 0.42], "own": true},
-	{"id": "r07", "n": "R07", "info": "Armure lourde gris et orange", "model": "res://assets/persos/r07/r07.scn",
+	{"id": "r07", "gun": "pump", "n": "R07", "info": "Armure lourde gris et orange", "model": "res://assets/persos/r07/r07.scn",
 		"height": 2.35, "h": 2.25, "hc": 1.6, "r": 0.48, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
-	{"id": "centurion", "n": "Centurion", "info": "Garde en céramique, lumières ambre", "model": "res://assets/persos/centurion/centurion.scn",
+	{"id": "centurion", "gun": "mg", "n": "Centurion", "info": "Garde en céramique, lumières ambre", "model": "res://assets/persos/centurion/centurion.scn",
 		"height": 2.45, "h": 2.35, "hc": 1.65, "r": 0.5, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 ]
 
