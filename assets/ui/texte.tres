@@ -1,0 +1,6 @@
+[gd_resource type="SystemFont" format=3]
+
+[resource]
+font_names = PackedStringArray("Bahnschrift", "DIN Alternate", "Avenir Next", "Roboto", "Noto Sans")
+font_weight = 400
+subpixel_positioning = 1

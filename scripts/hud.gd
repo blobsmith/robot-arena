@@ -1,20 +1,33 @@
 extends Control
-# Interface : viseur (qui s'écarte avec la dispersion), barre d'objets, munitions, vie, marqueur de touche,
-# chiffres de dégâts au-dessus des cibles et fil des éliminations.
+# Interface de jeu. Style commun dans ui_kit.gd (Ui).
+#   bas gauche : bouclier, vie, réacteurs · bas droite : armes · haut droite : mini-carte (map_ui.gd) puis mission
+#   centre : viseur, rechargement, touches, dégâts · haut gauche : éliminations · haut centre : zones et annonces
+
+const MINI_BAS := 262.0     # bas de la mini-carte
 
 var player: Player
 var cold: Cold
+var carte: MapUI = null
+var endgame: Endgame = null
+var center_msg := ""        # message au centre (élimination, ouverture du sas)
 var event_msg := ""
 var event_t := 0.0
-var hm_t := 0.0
-var hm_head := false
-var nums: Array = []     # [Label, position 3D, durée]
-var feed: Array = []     # [texte, durée]
-var font_big := 22
 var zone_msg := ""
 var zone_t := 0.0
-var endgame: Endgame = null
-var center_msg := ""   # message au centre (élimination)
+var hm_t := 0.0
+var hm_head := false
+var hm_kill := false
+var nums: Array = []        # dégâts affichés : {cible, pos, val, tete, bouclier, mort, t, saut}
+var feed: Array = []        # [texte, durée, âge]
+var t := 0.0
+
+var _vie := 1.0             # trace claire des barres : rejoint lentement la vraie valeur
+var _bou := 1.0
+var _foc := [0.0, 0.0]      # 0 = petite carte d arme, 1 = grande
+var _etape := -1
+var _etape_t := 0.0
+var _saut_mun := 0.0
+var _mun := -1
 
 var frost_fx: ColorRect
 var hurt_fx: ColorRect
@@ -23,6 +36,7 @@ func _vignette(c: Color, crystals: float) -> ColorRect:
 	var r := ColorRect.new()
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.show_behind_parent = true
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/vignette.gdshader")
 	m.set_shader_parameter("col", c)
@@ -38,18 +52,28 @@ func _ready() -> void:
 	frost_fx = _vignette(Color(0.78, 0.92, 1.0, 0.75), 1.0)
 	hurt_fx = _vignette(Color(0.85, 0.0, 0.0, 0.6), 0.0)
 
+# ---------------- ce que le jeu envoie
+
 func hit(target: Node3D, dmg: int, head: bool) -> void:
-	hm_t = 0.15
+	var mort: bool = target.get("alive") == false
+	hm_t = 0.3 if mort else 0.16
 	hm_head = head
+	hm_kill = mort
 	Sfx.ui("hitmarker", -8.0, 1.4 if head else 1.0)
-	var l := Label.new()
-	l.text = str(dmg)
-	l.add_theme_font_size_override("font_size", 30 if head else 24)
-	l.add_theme_color_override("font_color", Color("ffd23f") if head else Color.WHITE)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, .8))
-	l.add_theme_constant_override("outline_size", 6)
-	add_child(l)
-	nums.append([l, target.global_position + Vector3(randf_range(-.3, .3), float(target.get("h")) + 0.3, randf_range(-.3, .3)), 0.9])
+	var bl: bool = target.get("sh") != null and int(target.get("sh")) > 0
+	var p := target.global_position + Vector3(0, float(target.get("h") if target.get("h") != null else 1.0) + 0.35, 0)
+	# une rafale sur la même cible s additionne dans un seul chiffre
+	for n: Dictionary in nums:
+		if n.id == target.get_instance_id() and n.t < 0.7 and not n.mort:
+			n.val += dmg
+			n.t = 0.0
+			n.saut = 1.0
+			n.pos = p
+			n.tete = head
+			n.bouclier = bl
+			n.mort = mort
+			return
+	nums.append({"id": target.get_instance_id(), "pos": p, "val": dmg, "tete": head, "bouclier": bl, "mort": mort, "t": 0.0, "saut": 1.0})
 
 func show_event(s: String) -> void:
 	event_msg = s
@@ -59,218 +83,373 @@ func show_zone(n: String) -> void:
 	zone_msg = n
 	zone_t = 3.5
 
-func add_feed(t: String) -> void:
-	feed.push_front([t, 6.0])
-	if feed.size() > 6: feed.pop_back()
+func add_feed(txt: String) -> void:
+	feed.push_front([txt, 6.0, 0.0])
+	if feed.size() > 5: feed.pop_back()
 
 func _process(dt: float) -> void:
+	t += dt
 	hm_t -= dt
 	zone_t -= dt
+	event_t -= dt
+	_etape_t -= dt
+	_saut_mun = maxf(0.0, _saut_mun - dt * 8.0)
 	if player:
 		(frost_fx.material as ShaderMaterial).set_shader_parameter("amount", player.frost)
 		(hurt_fx.material as ShaderMaterial).set_shader_parameter("amount", clampf(player.hurt_t * 0.9, 0.0, 0.45))
-	event_t -= dt
-	var cam := get_viewport().get_camera_3d()
+		var v := player.hp / 100.0
+		var b := float(player.sh) / Player.MAX_SH
+		_vie = v if v > _vie else move_toward(_vie, v, dt * 0.45)
+		_bou = b if b > _bou else move_toward(_bou, b, dt * 0.6)
+		for i in 2: _foc[i] = move_toward(_foc[i], 1.0 if player.slot == i + 1 else 0.0, dt * 7.0)
+		var it = player.cur_item()
+		if it != null and it.has("mag"):
+			if it.mag < _mun: _saut_mun = 1.0
+			_mun = it.mag
 	for i in range(nums.size() - 1, -1, -1):
-		var n: Array = nums[i]
-		n[2] -= dt
-		n[1] += Vector3(0, dt * 0.8, 0)
-		var l: Label = n[0]
-		if n[2] <= 0 or cam == null or cam.is_position_behind(n[1]):
-			l.queue_free(); nums.remove_at(i); continue
-		l.position = cam.unproject_position(n[1]) - l.size / 2
-		l.modulate.a = clampf(n[2] * 2.5, 0, 1)
-	for f in feed: f[1] -= dt
-	feed = feed.filter(func(f): return f[1] > 0)
+		var n: Dictionary = nums[i]
+		n.t += dt
+		n.saut = maxf(0.0, n.saut - dt * 7.0)
+		if n.t > (1.3 if n.mort else 0.95): nums.remove_at(i)
+	for f: Array in feed:
+		f[1] -= dt
+		f[2] += dt
+	feed = feed.filter(func(f: Array) -> bool: return f[1] > 0)
 	queue_redraw()
+
+# ---------------- dessin
 
 func _draw() -> void:
 	if player == null: return
 	var S := size
-	var c := S / 2
-	var font := get_theme_default_font()
-	# --- température (en bas à gauche, au-dessus de la vie)
-	if cold:
-		var tc := -20.0 - cold.night * 60.0
-		var st := ""
-		var scol := Color.WHITE
-		if not cold.cold_on:
-			st = ("☀ Jour  " if cold.night < 0.2 else "🌆 Coucher de soleil  ") + str(roundi(tc)) + " °C"
-		elif player.warm:
-			st = "🔥 Refuge chaud"
-			scol = Color(1, 0.7, 0.35)
-		else:
-			st = "❄ " + str(roundi(tc)) + " °C — " + ("GELÉ : -%d PV/s" % roundi(cold.cold_dps()) if player.frost >= 1.0 else "givre %d %%" % roundi(player.frost * 100))
-			scol = Color(0.7, 0.88, 1.0)
-		draw_string_outline(font, Vector2(24, S.y - 100), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 6, Color.BLACK)
-		draw_string(font, Vector2(24, S.y - 100), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, scol)
-		if cold.cold_on and not player.warm:
-			draw_rect(Rect2(24, S.y - 93, 300, 6), Color(0, 0, 0, 0.5))
-			draw_rect(Rect2(24, S.y - 93, 300 * player.frost, 6), Color(0.7, 0.9, 1.0))
-	# --- annonce (nuit, météorites, chauffages)
-	if event_t > 0:
-		var ea := clampf(event_t, 0.0, 1.0) * clampf((4.5 - event_t) * 3.0, 0.0, 1.0)
-		var es := font.get_string_size(event_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
-		var ep := Vector2(c.x - es.x / 2, S.y * 0.4)
-		draw_string_outline(font, ep, event_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 7, Color(0, 0, 0, 0.8 * ea))
-		draw_string(font, ep, event_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.85, 0.6, ea))
+	if carte and carte.big: return      # la grande carte prend tout l écran
+	_reperes(S)
+	_degats()
+	_viseur(S / 2, S)
+	_constantes(S)
+	if player.building: _construction(S)
+	else: _armes(S)
+	_mission(S)
+	_fil()
+	_annonces(S)
+	_action(S)
 
-	if center_msg != "":
-		var ts := font.get_string_size(center_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 34)
-		draw_string_outline(font, Vector2(c.x - ts.x / 2, c.y - 60), center_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 8, Color.BLACK)
-		draw_string(font, Vector2(c.x - ts.x / 2, c.y - 60), center_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(1, 0.85, 0.3))
-	# --- viseur
+# --- bouclier, vie, réacteurs
+func _constantes(S: Vector2) -> void:
+	var r := Rect2(Ui.MARGE, S.y - Ui.MARGE - 96, 372, 96)
+	Ui.plaque(self, r)
+	var bas := player.hp <= 30
+	var cv := Ui.CLAIR
+	if bas: cv = Ui.ROUGE.lerp(Color(1, 0.65, 0.6), 0.5 + 0.5 * sin(t * 9.0))
+	Ui.txt(self, r.position + Vector2(50, 64), str(player.hp), 50, cv, 0, true)
+	var x := r.position.x + 124
+	var w := r.end.x - x - 22
+	var y := r.position.y
+	var bouc := Ui.GLACE if player.sh > 0 else Color(Ui.GLACE, 0.4)
+	Ui.icone(self, "bouclier", Vector2(x - 17, y + 24), 8, bouc)
+	Ui.barre(self, Rect2(x, y + 18, w - 36, 11), float(player.sh) / Player.MAX_SH, Ui.GLACE, 5, _bou)
+	Ui.txt(self, Vector2(r.end.x - 18, y + 31), str(player.sh), 22, bouc, 1, true)
+	Ui.icone(self, "vie", Vector2(x - 17, y + 50), 7.5, cv)
+	Ui.barre(self, Rect2(x, y + 40, w, 20), player.hp / 100.0, cv, 4, _vie)
+	var cj := Color(Ui.CLAIR, 0.8)
+	if player.jet_fuel < Player.FUEL_BOOST: cj = Ui.ORANGE
+	if player.fuel_deny > 0.0 and fmod(player.fuel_deny, 0.2) < 0.1: cj = Ui.ROUGE
+	Ui.icone(self, "jet", Vector2(x - 17, y + 76), 7, cj)
+	Ui.barre(self, Rect2(x, y + 73, w, 6), player.jet_fuel, cj)
+	var bx := x + w * Player.FUEL_BOOST          # carburant minimum pour un double saut
+	draw_line(Vector2(bx + 2, y + 70), Vector2(bx + 2, y + 82), Color(Ui.CLAIR, 0.55), 1.5)
+	# au-dessus : état du bouclier, puis température
+	var yy := y - 16
+	var s := ""
+	var c := Ui.GLACE
+	if player.charging_t > 0.0: s = "Recharge du bouclier"
+	elif player.sh <= 0 and player.alive:
+		s = "Bouclier vide, trouve une borne dans un bâtiment"
+		c = Ui.ORANGE if fmod(t, 1.0) < 0.6 else Ui.CLAIR
+	elif player.sh < Player.MAX_SH and player.calm_t >= Settings.diff(Settings.REGEN_DELAY): s = "Le bouclier se régénère"
+	if s != "":
+		var ps := Rect2(r.position.x, y - 42, Ui.larg(s, 18) + 34, 32)
+		Ui.plaque(self, ps, Color(Ui.ENCRE, 0.66), 8.0)
+		draw_rect(Rect2(ps.position + Vector2(0, 8), Vector2(4, 24)), c)
+		Ui.txt(self, ps.position + Vector2(17, 22), s, 18, c)
+		yy -= 44
+	if cold and Settings.has_night():
+		var tc := str(roundi(-20.0 - cold.night * 60.0)) + " °C"
+		c = Ui.CLAIR
+		if not cold.cold_on: s = "Jour" if cold.night < 0.2 else "Le soleil se couche"
+		elif player.warm:
+			s = "Refuge chaud"
+			c = Ui.ORANGE
+		else:
+			s = "Gelé, -%d vie par seconde" % roundi(cold.cold_dps()) if player.frost >= 1.0 else "Givre %d %%" % roundi(player.frost * 100)
+			c = Ui.ROUGE if player.frost >= 1.0 else Color(0.78, 0.92, 1.0)
+		if cold.cold_on and not player.warm:
+			Ui.barre(self, Rect2(r.position.x + 4, yy - 2, 220, 6), player.frost, c)
+			yy -= 14
+		var wt := Ui.txt(self, Vector2(r.position.x + 4, yy), tc, 26, c, -1, true, true)
+		Ui.txt(self, Vector2(r.position.x + 16 + wt, yy), s, 18, c, -1, false, true)
+
+# --- les deux armes : celle en main est grande, l autre petite ; elles échangent leur taille en glissant
+func _armes(S: Vector2) -> void:
+	var bas := S.y - Ui.MARGE
+	var x := S.x - Ui.MARGE
+	for i in [1, 0]:
+		var f := smoothstep(0.0, 1.0, float(_foc[i]))
+		var w := lerpf(150.0, 316.0, f)
+		var h := lerpf(62.0, 96.0, f)
+		var r := Rect2(x - w, bas - h, w, h)
+		x -= w + 10
+		var it = player.inv[i + 1]
+		Ui.plaque(self, r, Color(Ui.ENCRE, lerpf(0.45, 0.7, f)))
+		if it == null:
+			Ui.txt(self, r.get_center() + Vector2(0, 6), "Libre", 17, Color(Ui.GRIS, 0.7), 0)
+			continue
+		var rar: Dictionary = Weapons.RAR[it.r]
+		draw_rect(Rect2(r.position.x + 12, r.position.y, w - 12, 3), Color(rar.c, lerpf(0.55, 1.0, f)))
+		var st := Weapons.stat(it)
+		var vide: bool = it.mag <= 0
+		var peu: bool = it.mag <= ceili(st.mag * 0.25)
+		var cm := Ui.ROUGE if vide else (Ui.ORANGE if peu else Ui.CLAIR)
+		if f > 0.5:
+			var a := (f - 0.5) * 2.0
+			Ui.dessine_arme(self, it.t, Rect2(r.position + Vector2(18, 35), Vector2(162, 42)), Color(1, 1, 1, a))
+			Ui.txt(self, r.position + Vector2(18, 25), Weapons.TYPES[it.t].n, 19, Color(Ui.CLAIR, a), -1, true)
+			Ui.txt(self, r.position + Vector2(26 + Ui.larg(Weapons.TYPES[it.t].n, 19, true), 25), rar.n, 14, Color(rar.c, a))
+			var res := player.reserve(st.ammo)
+			var rs := "∞" if is_inf(res) else str(int(res))
+			Ui.txt(self, Vector2(r.end.x - 18, r.position.y + 70), rs, 22, Color(Ui.GRIS, a), 1, true)
+			Ui.txt(self, Vector2(r.end.x - 50, r.position.y + 70), str(it.mag), 50 + roundi(_saut_mun * 4.0), Color(cm, a), 1, true)
+			if st.mag > 1: Ui.barre(self, Rect2(r.position.x + 18, r.end.y - 13, w - 52, 4), float(it.mag) / st.mag, Color(cm, a), st.mag if st.mag <= 16 else 1)
+		else:
+			var a := 1.0 - f * 2.0
+			Ui.dessine_arme(self, it.t, Rect2(r.position + Vector2(14, 14), Vector2(82, 36)), Color(1, 1, 1, 0.75 * a))
+			Ui.txt(self, Vector2(r.end.x - 14, r.position.y + 42), str(it.mag), 26, Color(cm, 0.85 * a), 1, true)
+			Ui.touche(self, Vector2(r.position.x, r.position.y - 20), "next", 24.0, 0.8 * a)
+
+# --- construction
+func _construction(S: Vector2) -> void:
+	var P := [["wall", "Mur"], ["ramp", "Escalier"], ["floor", "Sol"], ["cone", "Toit"]]
+	var bw := 104.0
+	var x0 := S.x - Ui.MARGE - 4 * bw - 30
+	var y0 := S.y - Ui.MARGE - 96
+	for i in 4:
+		var r := Rect2(x0 + i * (bw + 10), y0, bw, 96)
+		var on: bool = P[i][0] == player.sel_piece
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.78 if on else 0.5))
+		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
+		Ui.icone(self, P[i][0], r.position + Vector2(bw / 2, 36), 18, Ui.ORANGE if on else Ui.CLAIR)
+		Ui.txt(self, r.position + Vector2(bw / 2, 80), P[i][1], 17, Ui.CLAIR if on else Ui.GRIS, 0, true)
+		Ui.touche(self, Vector2(r.get_center().x - Ui.larg_touche(P[i][0], 24.0) / 2, y0 - 20), P[i][0], 24.0)
+	var m := "∞" if is_inf(player.mats) else str(int(player.mats))
+	Ui.txt(self, Vector2(x0, y0 - 50), "Bois " + m, 22, Ui.CLAIR, -1, true, true)
+	Ui.aides(self, Vector2(S.x - Ui.MARGE, y0 - 58), [["use", "pivoter"], ["build", "combat"]], 16, 1.0, 1)
+
+# --- viseur, touche et rechargement
+func _viseur(c: Vector2, S: Vector2) -> void:
+	if not player.alive: return
 	var w := player.wpn()
-	if player.alive and player.building:
-		draw_circle(c, 3, Color.WHITE)
-	elif player.alive and w.has("dmg"):
-		if player.scoped:
-			draw_circle(c, S.y * 0.42, Color(0, 0, 0, 0), false, 3)
-			draw_line(Vector2(c.x - S.y * .42, c.y), Vector2(c.x + S.y * .42, c.y), Color(0, 0, 0, .8), 2)
-			draw_line(Vector2(c.x, c.y - S.y * .42), Vector2(c.x, c.y + S.y * .42), Color(0, 0, 0, .8), 2)
+	if player.building:
+		draw_circle(c, 4, Color(0, 0, 0, 0.5))
+		draw_circle(c, 2.5, Ui.CLAIR)
+	elif w.has("dmg"):
+		if player.scoped: _lunette(c, S)
 		else:
 			var sp: float = (w.sa if player.aiming else w.sh) + player.bloom * 0.01
 			var g := 6.0 + sp * S.y * 0.9
-			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-				draw_line(c + d * g, c + d * (g + 10), Color(0, 0, 0, .6), 4)
-				draw_line(c + d * g, c + d * (g + 10), Color.WHITE, 2)
-			draw_circle(c, 1.6, Color.WHITE)
-	if hm_t > 0:
-		var col := Color("ffd23f") if hm_head else Color.WHITE
-		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			draw_line(c + d * 7, c + d * 15, col, 3)
-	# --- barre d'objets (en bas à droite) : les deux armes
-	var bw := 104.0
-	var bh := 58.0
-	var x0 := S.x - 2 * (bw + 6) - 20
-	var y0 := S.y - bh - 24
-	if player.building:
-		_draw_build(font, S, bw, bh)
-		return
-	for i in range(1, Fighter.MAX_GUNS + 1):
-		var it = player.inv[i]
-		var r := Rect2(x0 + (i - 1) * (bw + 6), y0, bw, bh)
-		var rar_col: Color = Weapons.RAR[it.r].c if it != null else Color(.3, .3, .32)
-		draw_rect(r, Color(0, 0, 0, .45))
-		draw_rect(Rect2(r.position + Vector2(0, bh - 5), Vector2(bw, 5)), rar_col)
-		if i == player.slot: draw_rect(r.grow(2), Color("ffd23f"), false, 3)
-		var nm: String = Weapons.TYPES[it.t].n if it != null else ""
-		draw_string(font, r.position + Vector2(8, 20), nm, HORIZONTAL_ALIGNMENT_LEFT, bw - 12, 14, Color.WHITE)
-		if it != null:
-			var st := Weapons.stat(it)
-			var res := player.reserve(st.ammo)
-			var txt := str(it.mag) + " | " + ("∞" if is_inf(res) else str(int(res)))
-			draw_string(font, r.position + Vector2(8, 42), txt, HORIZONTAL_ALIGNMENT_LEFT, bw - 12, 16, Color(1, 1, 1, .9))
-	# --- rechargement
-	if player.reload_t > 0:
-		var st := Weapons.stat(player.inv[player.reload_slot]) if player.inv[player.reload_slot] != null else {}
-		var k := 1.0 - player.reload_t / float(st.get("rel", 1.0))
-		draw_rect(Rect2(c + Vector2(-60, 40), Vector2(120, 6)), Color(0, 0, 0, .5))
-		draw_rect(Rect2(c + Vector2(-60, 40), Vector2(120 * k, 6)), Color.WHITE)
-		draw_string(font, c + Vector2(-60, 64), "Rechargement…", HORIZONTAL_ALIGNMENT_CENTER, 120, 15)
-	# --- vie et bouclier (en bas à gauche)
-	var hx := 24.0
-	var hy := S.y - 48
-	draw_rect(Rect2(hx, hy, 300, 18), Color(0, 0, 0, .5))
-	draw_rect(Rect2(hx, hy, 3.0 * player.hp, 18), Color("4fd14f"))
-	draw_string(font, Vector2(hx + 6, hy + 14), "Vie " + str(player.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
-	draw_rect(Rect2(hx, hy - 14, 300, 10), Color(0, 0, 0, .5))
-	draw_rect(Rect2(hx, hy - 14, 300.0 * player.sh / Player.MAX_SH, 10), Color("4f9bff"))   # bouclier plein = barre pleine
-	draw_string_outline(font, Vector2(hx + 6, hy - 5), "Bouclier " + str(player.sh), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color.BLACK)
-	draw_string(font, Vector2(hx + 6, hy - 5), "Bouclier " + str(player.sh), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.85, 0.93, 1.0))
-	# état du bouclier : vide (il faut une borne), en recharge à une borne, ou qui remonte tout seul
-	var stx := ""
-	var stc := Color(0.55, 0.78, 1.0)
-	if player.charging_t > 0.0: stx = "Recharge du bouclier…"
-	elif player.sh <= 0 and player.alive:
-		stx = "Bouclier vide : borne de recharge dans un bâtiment"
-		stc = Color(1.0, 0.55, 0.35) if fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.6 else Color(1.0, 0.8, 0.6)
-	elif player.sh < Player.MAX_SH and player.calm_t >= Settings.diff(Settings.REGEN_DELAY): stx = "Bouclier : régénération"
-	if stx != "":
-		draw_string_outline(font, Vector2(hx + 308, hy - 4), stx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
-		draw_string(font, Vector2(hx + 308, hy - 4), stx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, stc)
-	var dtx := "Difficulté : " + Settings.diff_name() + ""
-	draw_string_outline(font, Vector2(hx + 308, hy + 14), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
-	draw_string(font, Vector2(hx + 308, hy + 14), dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.75))
-	# --- jauge des réacteurs (double saut)
-	var jy := hy - 27
-	var jcol := Color(0.75, 0.93, 1.0)
-	if player.jet_fuel < Player.FUEL_BOOST: jcol = Color(1.0, 0.6, 0.25)
-	if player.fuel_deny > 0.0 and fmod(player.fuel_deny, 0.2) < 0.1: jcol = Color(1.0, 0.2, 0.15)
-	draw_rect(Rect2(hx, jy, 220, 8), Color(0, 0, 0, .5))
-	draw_rect(Rect2(hx, jy, 220 * player.jet_fuel, 8), jcol)
-	draw_line(Vector2(hx + 220 * Player.FUEL_BOOST, jy), Vector2(hx + 220 * Player.FUEL_BOOST, jy + 8), Color(0, 0, 0, 0.7), 2)
-	draw_string_outline(font, Vector2(hx + 228, jy + 9), "Réacteurs", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
-	draw_string(font, Vector2(hx + 228, jy + 9), "Réacteurs", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, jcol)
-	_draw_waypoints(font, S)
-	# --- fin de partie : action possible et objectifs
-	var upr := player.use_prompt()
-	if upr != "":
-		var pt := "□ / R : " + upr
-		draw_string_outline(font, Vector2(0, S.y - 150), pt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 24, 7, Color.BLACK)
-		draw_string(font, Vector2(0, S.y - 150), pt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 24, Color("ffd23f"))
-	if endgame:
-		var ox := S.x - 336.0
-		var oy := 250.0
-		var obs: Array = endgame.objectives()
-		draw_rect(Rect2(ox - 8, oy - 4, 336, 30 + obs.size() * 22), Color(0, 0, 0, 0.45))
-		draw_string(font, Vector2(ox, oy + 16), "MISSION : faire décoller la fusée", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("ffd23f"))
-		var first := true
-		for i in obs.size():
-			var ok: bool = obs[i][1]
-			var col := Color(0.55, 0.95, 0.6) if ok else (Color.WHITE if first else Color(1, 1, 1, 0.45))
-			if not ok: first = false
-			draw_string(font, Vector2(ox, oy + 38 + i * 22), ("✓ " if ok else "• ") + String(obs[i][0]), HORIZONTAL_ALIGNMENT_LEFT, 326, 14, col)
-	# --- fil des éliminations
-	for i in feed.size():
-		draw_string(font, Vector2(S.x - 420, 400 + i * 24), feed[i][0], HORIZONTAL_ALIGNMENT_RIGHT, 400, 16, Color(1, 1, 1, clampf(feed[i][1], 0, 1)))
+			var it = player.cur_item()
+			if w.has("pel"):           # pompe : un cercle, la gerbe tombe dedans
+				for k in 4:
+					var a := PI / 4 + k * PI / 2
+					draw_arc(c, g + 4, a - 0.5, a + 0.5, 16, Color(0, 0, 0, 0.45), 5.0, true)
+					draw_arc(c, g + 4, a - 0.5, a + 0.5, 16, Ui.CLAIR, 2.2, true)
+			elif it != null and it.t == "minigun":     # minigun : trois branches larges
+				for k in 3:
+					var d := Vector2.UP.rotated(k * TAU / 3.0)
+					var n := Vector2(-d.y, d.x) * 6.0
+					var l := PackedVector2Array([c + d * (g + 5) - n, c + d * g, c + d * (g + 5) + n])
+					draw_polyline(l, Color(0, 0, 0, 0.45), 5.0, true)
+					draw_polyline(l, Ui.CLAIR, 2.2, true)
+			else:
+				for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+					draw_line(c + d * (g - 1), c + d * (g + 10), Color(0, 0, 0, 0.45), 5)
+					draw_line(c + d * g, c + d * (g + 9), Ui.CLAIR, 2.2)
+			draw_circle(c, 2.8, Color(0, 0, 0, 0.45))
+			draw_circle(c, 1.7, Ui.CLAIR)
+	if hm_t > 0.0:
+		var k := clampf(hm_t / (0.3 if hm_kill else 0.16), 0.0, 1.0)
+		var col := Ui.ROUGE if hm_kill else (Ui.ORANGE if hm_head else Color.WHITE)
+		var a := 9.0 + (1.0 - k) * (10.0 if hm_kill else 5.0)
+		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var n := d.normalized()
+			draw_line(c + n * a, c + n * (a + 12), Color(0, 0, 0, 0.5 * k), 6, true)
+			draw_line(c + n * a, c + n * (a + 12), Color(col, k), 3.4 if hm_kill else 2.6, true)
+	if player.reload_t > 0 and player.inv[player.reload_slot] != null:
+		var st := Weapons.stat(player.inv[player.reload_slot])
+		var k := clampf(1.0 - player.reload_t / float(st.get("rel", 1.0)), 0.0, 1.0)
+		draw_arc(c, 46, 0, TAU, 64, Color(0, 0, 0, 0.4), 7.0, true)
+		draw_arc(c, 46, -PI / 2, -PI / 2 + TAU * k, 64, Ui.ORANGE, 4.0, true)
+		Ui.txt(self, c + Vector2(0, 78), "Recharge", 18, Ui.CLAIR, 0, true, true)
 
-# barre de construction : les 4 pièces avec leur bouton, et les matériaux
-# repères de mission à l écran : losange + nom + distance ; collé au bord avec une flèche quand c est hors champ
-func _draw_waypoints(font: Font, S: Vector2) -> void:
+func _lunette(c: Vector2, S: Vector2) -> void:
+	var R := S.y * 0.43
+	var ep := S.length()
+	draw_arc(c, R + ep / 2, 0, TAU, 96, Color(0, 0, 0, 0.93), ep)
+	draw_arc(c, R, 0, TAU, 96, Color(0, 0, 0, 1), 5.0, true)
+	draw_arc(c, R - 8, 0, TAU, 96, Color(Ui.CLAIR, 0.16), 1.5, true)
+	var n := Color(0.02, 0.02, 0.03, 0.9)
+	for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+		draw_line(c + d * 12, c + d * R, n, 1.6)
+		draw_line(c + d * R * 0.55, c + d * R, n, 6.0)
+		for k in range(1, 6):
+			var p := c + d * R * 0.09 * k
+			var e := Vector2(-d.y, d.x) * (7.0 if k % 2 == 0 else 4.5)
+			draw_line(p - e, p + e, n, 1.6)
+	draw_circle(c, 2.4, Ui.ROUGE)
+
+# --- dégâts au-dessus des cibles
+func _degats() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	for n: Dictionary in nums:
+		if cam.is_position_behind(n.pos): continue
+		var fin := 1.3 if n.mort else 0.95
+		var a := clampf((fin - n.t) * 4.0, 0.0, 1.0)
+		var p := cam.unproject_position(n.pos) + Vector2(0, -22.0 * minf(1.0, n.t * 1.6))
+		var col := Ui.ROUGE if n.mort else (Ui.ORANGE if n.tete else (Ui.GLACE if n.bouclier else Color.WHITE))
+		var f := Ui.police(true)
+		var s := str(n.val)
+		var fs := 34 if n.tete or n.mort else 28
+		var k: float = 1.0 + n.saut * 0.35
+		var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_set_transform(p, 0.0, Vector2(k, k))
+		draw_string_outline(f, Vector2(-w / 2, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 7, Color(Ui.ENCRE, 0.85 * a))
+		draw_string(f, Vector2(-w / 2, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col, a))
+		if n.tete and not n.mort: Ui.fleche(self, Vector2(-w / 2 - 14, -11), Vector2.DOWN, 7, Color(col, a))
+		draw_set_transform(Vector2.ZERO)
+		if n.mort: Ui.txt(self, p + Vector2(0, 22), "Détruit", 18, Color(Ui.CLAIR, a), 0, true, true)
+
+# --- mission : avancement et objectif en cours (la liste complète est sur la grande carte)
+func _mission(S: Vector2) -> void:
+	if endgame == null: return
+	var obs: Array = endgame.objectives()
+	var cur := 0
+	var faits := 0
+	while cur < obs.size() and obs[cur][1]: cur += 1
+	for o: Array in obs: faits += int(o[1])
+	if cur != _etape:
+		if _etape >= 0 and cur > _etape: _etape_t = 2.5
+		_etape = cur
+	var x := S.x - Ui.MARGE
+	var y := MINI_BAS + 14
+	var s := String(obs[cur][0]) if cur < obs.size() else "Mission accomplie"
+	var lignes := _coupe(s, 24, 330.0)
+	var lw := obs.size() * 34.0
+	for l in lignes: lw = maxf(lw, Ui.larg(l, 24, true))
+	Ui.plaque(self, Rect2(x - lw - 18, y - 14, lw + 22, 60 + (lignes.size() - 1) * 26), Color(Ui.ENCRE, 0.62))
+	var fl := clampf(_etape_t, 0.0, 1.0)
+	for i in obs.size():
+		var r := Rect2(x - 10 - (obs.size() - i) * 34.0 + 4, y, 30, 5)
+		var col := Ui.VERT if obs[i][1] else (Ui.ORANGE if i == cur else Color(1, 1, 1, 0.28))
+		draw_rect(r, col)
+	for i in lignes.size():
+		Ui.txt(self, Vector2(x - 10, y + 34 + i * 26), lignes[i], 24, Ui.CLAIR.lerp(Ui.VERT, fl), 1, true)
+
+func _coupe(s: String, fs: int, w: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	var l := ""
+	for m in s.split(" "):
+		var e := (l + " " + m).strip_edges()
+		if l != "" and Ui.larg(e, fs, true) > w:
+			out.append(l)
+			l = m
+		else: l = e
+	out.append(l)
+	return out
+
+# --- repères de mission dans le décor ; au bord de l écran avec une flèche quand ils sont hors champ
+func _reperes(S: Vector2) -> void:
 	if endgame == null or not player.alive: return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
-	var rect := Rect2(Vector2(70, 110), S - Vector2(420, 250))   # pas sous la mini-carte ni la mission
-	var c := rect.get_center()
-	for wp in endgame.waypoints():
+	var c := S / 2
+	var ray := Vector2(S.x / 2 - 150, S.y / 2 - 150)     # ellipse qui évite les coins occupés
+	for wp: Array in endgame.waypoints():
 		var p: Vector3 = wp[0] + Vector3.UP * 1.2
 		var col: Color = wp[1]
-		var dist := player.global_position.distance_to(wp[0])
-		var behind := cam.is_position_behind(p)
+		var dist := str(roundi(player.global_position.distance_to(wp[0]))) + " m"
+		var dos := cam.is_position_behind(p)
 		var sp := cam.unproject_position(p)
-		var off := behind or not rect.has_point(sp)
-		if off:
-			var d := sp - c
-			if behind: d = -d
-			if d.length() < 1.0: d = Vector2(0, 1)
-			var kx := absf(rect.size.x / 2 / d.x) if absf(d.x) > 0.001 else INF
-			var ky := absf(rect.size.y / 2 / d.y) if absf(d.y) > 0.001 else INF
-			sp = c + d * minf(kx, ky)
+		var d := sp - c
+		if dos: d = -d
+		var e := Vector2(d.x / ray.x, d.y / ray.y).length()
+		if dos or e > 1.0:
+			if d.length() < 1.0: d = Vector2.DOWN
+			e = maxf(0.001, Vector2(d.x / ray.x, d.y / ray.y).length())
+			sp = c + d / e
 			var n := d.normalized()
-			var tip := sp + n * 26
-			var side := Vector2(-n.y, n.x)
-			draw_colored_polygon(PackedVector2Array([tip, sp + n * 12 + side * 9, sp + n * 12 - side * 9]), col)
-		var s := 11.0
-		var dia := PackedVector2Array([sp + Vector2(0, -s), sp + Vector2(s, 0), sp + Vector2(0, s), sp + Vector2(-s, 0)])
-		draw_colored_polygon(dia, col)
-		draw_polyline(dia + PackedVector2Array([dia[0]]), Color.BLACK, 2.0)
-		var txt := String(wp[2]) + " · " + str(roundi(dist)) + " m"
-		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		var tp := sp + Vector2(-tw / 2, 32)
-		tp.x = clampf(tp.x, 8, S.x - tw - 8)
-		draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.BLACK)
-		draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+			draw_circle(sp, 19, Color(Ui.ENCRE, 0.75))
+			draw_arc(sp, 19, 0, TAU, 40, col, 2.0, true)
+			Ui.icone(self, "losange", sp, 7, col)
+			Ui.fleche(self, sp + n * 29, n, 8, col)
+			Ui.txt(self, sp + Vector2(0, 40 if n.y < 0.6 else -28), dist, 18, Ui.CLAIR, 0, true, true)
+			continue
+		# dans le champ : s efface quand on vise dessus
+		var a := clampf((sp.distance_to(c) - 30.0) / 90.0, 0.3, 1.0)
+		var q := sp + Vector2(0, -20)
+		draw_line(sp, q + Vector2(0, 8), Color(col, 0.8 * a), 2.0)
+		Ui.icone(self, "losange", q, 12, Color(Ui.ENCRE, 0.8 * a))
+		Ui.icone(self, "losange", q, 8.5, Color(col, a))
+		var nm := String(wp[2])
+		var w1 := Ui.larg(nm, 17)
+		var w2 := Ui.larg(dist, 20, true)
+		var r := Rect2(q.x - (w1 + w2 + 34) / 2, q.y - 46, w1 + w2 + 34, 27)
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.66 * a), 7.0)
+		Ui.txt(self, Vector2(r.position.x + 12, r.position.y + 19), nm, 17, Color(Ui.CLAIR, a))
+		Ui.txt(self, Vector2(r.end.x - 11, r.position.y + 20), dist, 20, Color(col, a), 1, true)
 
-func _draw_build(font: Font, S: Vector2, bw: float, bh: float) -> void:
-	var P := [["wall", "Mur", "R2"], ["ramp", "Escalier", "L2"], ["floor", "Sol", "R1"], ["cone", "Toit", "L1"]]
-	var x0 := S.x - 4 * (bw + 6) - 20
-	var y0 := S.y - bh - 24
-	for i in 4:
-		var r := Rect2(x0 + i * (bw + 6), y0, bw, bh)
-		draw_rect(r, Color(0.1, 0.25, 0.5, .55))
-		if P[i][0] == player.sel_piece: draw_rect(r.grow(2), Color("4d9bff"), false, 3)
-		draw_string(font, r.position + Vector2(8, 22), P[i][1], HORIZONTAL_ALIGNMENT_LEFT, bw - 12, 16, Color.WHITE)
-		draw_string(font, r.position + Vector2(8, 44), P[i][2], HORIZONTAL_ALIGNMENT_LEFT, bw - 12, 14, Color(1, 1, 1, .7))
-	var m := "∞" if is_inf(player.mats) else str(int(player.mats))
-	draw_string(font, Vector2(x0, y0 - 14), "MODE CONSTRUCTION  ·  Bois : " + m + "  ·  □ pivoter l'escalier  ·  ○ retour au combat", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+# --- éliminations (haut gauche) ; celles qui concernent le joueur ont une barre orange
+func _fil() -> void:
+	for i in feed.size():
+		var f: Array = feed[i]
+		var a := clampf(f[1], 0.0, 1.0)
+		var gl := 1.0 - pow(1.0 - clampf(f[2] * 5.0, 0.0, 1.0), 3.0)
+		var s: String = f[0]
+		var moi := s.begins_with("Tu ") or s.ends_with(" toi")
+		var r := Rect2(Ui.MARGE - (1.0 - gl) * 60.0, Ui.MARGE + i * 38, Ui.larg(s, 18) + 34, 32)
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.62 * a * gl), 8.0)
+		draw_rect(Rect2(r.position + Vector2(0, 8), Vector2(4, 24)), Color(Ui.ORANGE if moi else Ui.GRIS, a * gl * (1.0 if moi else 0.5)))
+		Ui.txt(self, r.position + Vector2(17, 22), s, 18, Color(Ui.CLAIR, a * gl * (1.0 if moi else 0.8)))
+
+# --- nom de la zone, annonces, message central
+func _annonces(S: Vector2) -> void:
+	var cx := S.x / 2
+	if zone_t > 0.0 and event_t <= 0.0 and center_msg == "":
+		var a := clampf(zone_t * 1.5, 0.0, 1.0) * clampf((3.5 - zone_t) * 3.0, 0.0, 1.0)
+		var w := Ui.larg(zone_msg, 46, true)
+		Ui.txt(self, Vector2(cx, 130), zone_msg, 46, Color(Ui.CLAIR, a), 0, true, true)
+		var l := (w / 2 + 24) * smoothstep(0.0, 0.5, 3.5 - zone_t)
+		draw_line(Vector2(cx - l, 148), Vector2(cx + l, 148), Color(Ui.ORANGE, a), 3.0)
+	if event_t > 0.0:
+		var a := clampf(event_t, 0.0, 1.0) * clampf((4.5 - event_t) * 3.0, 0.0, 1.0)
+		var w := Ui.larg(event_msg, 26, true)
+		var r := Rect2(cx - w / 2 - 30, 104, w + 60, 50)
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.75 * a))
+		draw_rect(Rect2(r.position + Vector2(0, 12), Vector2(5, 38)), Color(Ui.ORANGE, a))
+		Ui.txt(self, Vector2(cx, 138), event_msg, 26, Color(Ui.CLAIR, a), 0, true)
+	if center_msg != "":
+		var p := center_msg.split(" — ")
+		var mort := p.size() > 1
+		Ui.txt(self, Vector2(cx, S.y * 0.34), p[0], 64 if mort else 40, Ui.ROUGE if mort else Ui.CLAIR, 0, true, true)
+		if mort: Ui.txt(self, Vector2(cx, S.y * 0.34 + 36), p[1].substr(0, 1).to_upper() + p[1].substr(1), 22, Ui.CLAIR, 0, false, true)
+
+# --- action possible : bouton + texte
+func _action(S: Vector2) -> void:
+	var s := player.use_prompt()
+	if s == "": return
+	s = s.substr(0, 1).to_upper() + s.substr(1)
+	var wb := Ui.larg_touche("use", 34.0)
+	var w := wb + 14 + Ui.larg(s, 24, true)
+	var r := Rect2(S.x / 2 - w / 2 - 16, S.y - 208, w + 38, 52)
+	Ui.plaque(self, r, Color(Ui.ENCRE, 0.75))
+	Ui.touche(self, Vector2(r.position.x + 14, r.get_center().y), "use", 34.0)
+	Ui.txt(self, Vector2(r.position.x + 14 + wb + 14, r.get_center().y + 9), s, 24, Ui.CLAIR, -1, true)

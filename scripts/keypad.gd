@@ -37,12 +37,12 @@ func result(ok: bool) -> void:
 	msg_t = 1.2
 	if ok:
 		locked = true
-		msg = "CODE ACCEPTÉ"
+		msg = "Code accepté"
 		msg_col = Color(0.4, 1.0, 0.5)
 		Sfx.ui("beep", -4.0, 1.8)
 		get_tree().create_timer(0.8, false).timeout.connect(_close)
 	else:
-		msg = "CODE FAUX"
+		msg = "Code faux"
 		msg_col = Color(1.0, 0.3, 0.25)
 		Sfx.ui("beep", -2.0, 0.5)
 		digits = [0, 0, 0, 0]
@@ -106,25 +106,23 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var font := get_theme_default_font()
 	var S := size
-	var W := 420.0
-	var H := 280.0
-	var o := (S - Vector2(W, H)) / 2
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0, 0, 0, 0.35))
-	draw_rect(Rect2(o, Vector2(W, H)), Color(0.05, 0.09, 0.12, 0.92))
-	draw_rect(Rect2(o, Vector2(W, H)), Color(0.35, 0.85, 1.0, 0.8), false, 2.0)
-	draw_string(font, o + Vector2(0, 42), title, HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color(0.6, 0.92, 1.0))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(Ui.ENCRE, 0.45))
+	var R := Rect2((S - Vector2(520, 330)) / 2, Vector2(520, 330))
+	if msg_t > 0.9 and not locked: R.position.x += sin(msg_t * 70.0) * 9.0      # code faux : le panneau secoue
+	Ui.plaque(self, R, Color(Ui.ENCRE, 0.94), 18.0)
+	var mot := msg_t > 0.0 or locked
+	var col := (Ui.VERT if locked else Ui.ROUGE) if mot else Ui.GLACE
+	draw_rect(Rect2(R.position.x + 18, R.position.y, R.size.x - 18, 4), col)
+	var cx := R.get_center().x
+	Ui.txt(self, Vector2(cx, R.position.y + 58), msg if mot else title, 32, col if mot else Ui.CLAIR, 0, true)
 	for i in 4:
-		var r := Rect2(o + Vector2(W / 2 - 150 + i * 78, 72), Vector2(66, 86))
-		draw_rect(r, Color(0, 0, 0, 0.6))
-		var sel := i == cur and not locked
-		draw_rect(r, Color("ffd23f") if sel else Color(0.35, 0.85, 1.0, 0.5), false, 3.0 if sel else 1.5)
-		draw_string(font, r.position + Vector2(0, 64), str(digits[i]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 52, Color.WHITE)
-		if sel:
-			draw_string(font, r.position + Vector2(0, -6), "▲", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color("ffd23f"))
-			draw_string(font, r.position + Vector2(0, r.size.y + 16), "▼", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color("ffd23f"))
-	if msg_t > 0.0 or locked:
-		draw_string(font, o + Vector2(0, 208), msg, HORIZONTAL_ALIGNMENT_CENTER, W, 24, msg_col)
-	draw_string(font, o + Vector2(0, 240), "↑↓ ou chiffres : changer · ←→ : case", HORIZONTAL_ALIGNMENT_CENTER, W, 14, Color(1, 1, 1, 0.75))
-	draw_string(font, o + Vector2(0, 262), "✕ / Entrée : valider · ○ / Échap : annuler", HORIZONTAL_ALIGNMENT_CENTER, W, 14, Color(1, 1, 1, 0.75))
+		var r := Rect2(cx - 186 + i * 96, R.position.y + 104, 84, 106)
+		var on := i == cur and not locked
+		Ui.plaque(self, r, Color(1, 1, 1, 0.11 if on else 0.05), 10.0)
+		if on:
+			Ui.cadre(self, r, Ui.ORANGE, 2.5, 10.0)
+			Ui.fleche(self, Vector2(r.get_center().x, r.position.y - 13), Vector2.UP, 7, Ui.ORANGE)
+			Ui.fleche(self, Vector2(r.get_center().x, r.end.y + 13), Vector2.DOWN, 7, Ui.ORANGE)
+		Ui.txt(self, Vector2(r.get_center().x, r.position.y + 78), str(digits[i]), 72, col if mot else Ui.CLAIR, 0, true)
+	Ui.aides(self, Vector2(cx, R.end.y - 44), [["ud", "chiffre"], ["lr", "case"], ["ok", "valider"], ["back", "fermer"]], 17, 1.0, 0)

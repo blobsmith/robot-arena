@@ -236,7 +236,7 @@ func forward_yaw() -> float:
 	return atan2(f.x, f.z)
 
 func label() -> String:
-	return "monter dans le rover (il t emmène au coffre)"
+	return "monter dans le rover, il va au coffre"
 
 # ---------------- conduite automatique
 func _physics_process(dt: float) -> void:

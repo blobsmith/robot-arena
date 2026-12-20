@@ -106,6 +106,8 @@ func apply_quality() -> void:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 
 func _ready() -> void:
+	get_tree().root.window_input.connect(Ui.entree)   # boutons affichés : manette ou clavier
+	Ui.manette = Input.get_connected_joypads().size() > 0
 	var c := ConfigFile.new()
 	quality = _auto_quality()
 	if c.load(CFG) == OK:

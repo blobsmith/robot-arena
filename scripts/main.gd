@@ -6,7 +6,6 @@ extends Node3D
 #   --fire  tir continu   --aim  visée   --slot=n  emplacement d'arme
 
 var player: Player
-var hud: Label
 var ui: Control
 var args := {}
 var frame := 0
@@ -168,6 +167,7 @@ func _ready() -> void:
 		mp.cold = cold
 		mp.modules = modules
 		layer.add_child(mp)
+		ui.carte = mp
 		if args.has("bigmap"): mp.big = true   # test
 	add_child(layer)
 	# fin de partie : code, boîte, fusée
@@ -188,12 +188,6 @@ func _ready() -> void:
 	if args.has("yaw"): player.yaw = float(args["yaw"])
 	if args.has("jumps"): player.auto_jumps = Array(args["jumps"].split(",")).map(func(x): return float(x))   # test : --jumps=3,3.4
 	if args.has("pitch"): player.pitch = float(args["pitch"])
-	hud = Label.new()
-	hud.position = Vector2(16, 12)
-	hud.add_theme_font_size_override("font_size", 18)
-	hud.add_theme_color_override("font_outline_color", Color.BLACK)
-	hud.add_theme_constant_override("outline_size", 6)
-	add_child(hud)
 	# menu de départ (difficulté) : jeu en pause derrière ; sauté pendant les tests automatiques (--shot) sauf --menu
 	if not args.has("shot") or args.has("menu"): _open_menu.call_deferred()
 
@@ -221,7 +215,6 @@ func _hide_ui(menu: CanvasLayer) -> Array:
 	var shown: Array = []
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		if n != menu and (n as CanvasLayer).visible: shown.append(n)
-	if hud and hud.visible: shown.append(hud)
 	for n in shown: n.visible = false
 	return shown
 
@@ -265,7 +258,6 @@ var endgame: Endgame = null
 # tests : --endstage=1 code connu · 2 coffre ouvert · 3 boîte sur le dos · 4 soute ouverte · --launch : décollage
 func _endgame_tests() -> void:
 	var eg := endgame
-	eg.help_label = hud
 	var st := int(args.get("endstage", "0"))
 	if st >= 1: eg.knows_a = true
 	if st >= 2:
@@ -355,9 +347,9 @@ func _spawn_in(f: Fighter, wait: float) -> void:
 	if f == player: _sas_msg.call_deferred(wait)   # le HUD n existe pas encore au tout début
 
 func _sas_msg(wait: float) -> void:
-	ui.center_msg = "Ouverture du sas…"
+	ui.center_msg = "Ouverture du sas"
 	await get_tree().create_timer(wait, false).timeout
-	if ui.center_msg == "Ouverture du sas…": ui.center_msg = ""
+	if ui.center_msg == "Ouverture du sas": ui.center_msg = ""
 
 # tourelles : x, z (entrées de la base, pas de tir, mine, cratère)
 const TURRETS := Mars.TURRETS
@@ -397,7 +389,7 @@ func _on_bot_died(by: Fighter, b: Bot) -> void:
 func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
 	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par une tourelle" if player.last_cause == "tourelle" else ""))))
-	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition…"
+	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition dans un instant"
 	await get_tree().create_timer(3.5, false).timeout
 	ui.center_msg = ""
 	var rp := Vector3(0, gy(0, 0) + 0.5, 0)
@@ -575,10 +567,6 @@ func _process(_dt: float) -> void:
 			player.cam.global_position = dn.global_position + dn.global_basis * Vector3(float(o[0]), float(o[1]), float(o[2]))
 			player.cam.look_at(dn.global_position + Vector3(0, 0.6, 0), Vector3.UP)
 			player.cam.fov = 50
-	var pads := Input.get_connected_joypads()
-	var pad_txt := "🎮 Manette : " + (Input.get_joy_name(pads[0]) if pads.size() else "aucune (appuie sur un bouton)")
-	hud.text = "ROBOT ARENA — Godot (carte " + ("Lune" if Mars.lune() else "Mars") + " · affrontement contre les robots)\n" + pad_txt + \
-		"\nStick gauche bouger · stick droit caméra · ✕ sauter · L3 courir · R3 s'accroupir\nR2 tirer · L2 viser · R1/L1 changer d'arme · □ recharger / utiliser\n○ construction : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter · ↓ tout effacer · Créer / pavé tactile : carte\nClavier : ZQSD, souris (clique), Espace, Maj, Ctrl, E/A armes, R, B construction, X effacer, M carte · Échap / Options : pause"
 	var shot_now: bool = (frame == int(args.get("frames", "90")) if not args.has("secs") else Time.get_ticks_msec() / 1000.0 >= float(args["secs"]))
 	if args.has("shotlife"): shot_now = player.life_t >= float(args["shotlife"])   # test : temps de jeu du joueur
 	if args.has("shotcin"): shot_now = endgame != null and endgame.cin_t >= float(args["shotcin"])   # test : temps de la cinématique

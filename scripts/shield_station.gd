@@ -94,7 +94,7 @@ func _ready() -> void:
 		rings.append(r)
 	# panneau « BOUCLIER »
 	var l := Label3D.new()
-	l.text = "⛨ BOUCLIER"
+	l.text = "BOUCLIER"
 	l.font_size = 40
 	l.pixel_size = 0.004
 	l.modulate = Color(0.55, 0.85, 1.0)

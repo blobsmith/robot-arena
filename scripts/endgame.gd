@@ -14,7 +14,6 @@ var mars: Mars
 var player: Player
 var cold: Cold
 var hud_layer: CanvasLayer
-var help_label: Control
 
 var code_a := ""     # coffre
 var code_b := ""     # lancement
@@ -262,7 +261,7 @@ func _console(root: Node3D, p: Vector3, txt: String) -> Dictionary:
 	l.rotation.x = -0.12
 	l.outline_size = 0
 	l.double_sided = true
-	var icon := _label(root, "◈", p + Vector3(0, 2.62, -0.15), 60, cyan)
+	var icon := _label(root, "◆", p + Vector3(0, 2.62, -0.15), 60, cyan)
 	icon.outline_size = 0
 	icon.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	# anneau qui tourne au-dessus de l écran
@@ -582,11 +581,11 @@ func use() -> void:
 		"vault":
 			_pad_kind = "vault"
 			_freeze(true)
-			keypad.open("COFFRE — BUNKER 7")
+			keypad.open("Coffre du Bunker 7")
 		"rocket":
 			_pad_kind = "rocket"
 			_freeze(true)
-			keypad.open("CONSOLE DE LANCEMENT")
+			keypad.open("Console de lancement")
 		"take":
 			take(player)
 		"insert":
@@ -654,11 +653,11 @@ func _box_txt() -> String:
 # repères de la carte : [position, couleur, nom, objectif en cours]
 func markers() -> Array:
 	var m := []
-	m.append([rover_pt, Color("ffd23f"), "Rover", not knows_a])
-	m.append([bunker.global_position, Color("ffd23f"), "Bunker 7", false])
+	m.append([rover_pt, Ui.ORANGE, "Rover", not knows_a])
+	m.append([bunker.global_position, Ui.ORANGE, "Bunker 7", false])
 	if carrier != player and not done:
-		m.append([box.global_position, Color(0.4, 0.75, 1.0), _box_name(), true])
-	m.append([rocket_base, Color("ffd23f"), "Fusée", carrier == player])
+		m.append([box.global_position, Ui.GLACE, _box_name(), true])
+	m.append([rocket_base, Ui.ORANGE, "Fusée", carrier == player])
 	return m
 
 func _box_name() -> String:
@@ -670,8 +669,8 @@ func _box_name() -> String:
 func waypoints() -> Array:
 	var w := []
 	if done or cin_t >= 0.0: return w
-	if carrier != player: w.append([box.global_position, Color(0.4, 0.75, 1.0), _box_name()])
-	var y := Color("ffd23f")
+	if carrier != player: w.append([box.global_position, Ui.GLACE, _box_name()])
+	var y := Ui.ORANGE
 	if not knows_a and not vault_open: w.append([rover_pt, y, "Code du coffre (rover)"])
 	elif carrier == player: w.append([soute_pt if hatch_open else console_pt, y, "Soute de la fusée" if hatch_open else "Console de la fusée"])
 	return w
@@ -703,7 +702,6 @@ func start_launch() -> void:
 	player.frozen = true
 	keypad.visible = false
 	if hud_layer: hud_layer.visible = false
-	if help_label: help_label.visible = false
 	# le reste du monde s arrête pendant la cinématique
 	for gname in ["fighters", "drones", "turrets"]:
 		for n in get_tree().get_nodes_in_group(gname):
@@ -1030,15 +1028,16 @@ class _Overlay extends Control:
 		if eg == null or eg.cin_t < 0.0: return
 		var S := size
 		var t := eg.cin_t
-		var font := get_theme_default_font()
 		var bar := S.y * 0.1
 		draw_rect(Rect2(0, 0, S.x, bar), Color.BLACK)
 		draw_rect(Rect2(0, S.y - bar, S.x, bar), Color.BLACK)
 		if t < 5.5:
 			var n := maxi(0, 5 - int(t))
-			var txt := "DÉCOLLAGE" if n == 0 else str(n)
-			draw_string_outline(font, Vector2(0, S.y * 0.3), txt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 72, 10, Color.BLACK)
-			draw_string(font, Vector2(0, S.y * 0.3), txt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 72, Color("ffd23f"))
+			var u := fmod(t, 1.0) if n > 0 else (t - 5.0) * 0.5
+			var a := clampf((1.0 - u) * 2.5, 0.0, 1.0)
+			Ui.txt(self, Vector2(S.x / 2, S.y * 0.34), "Décollage" if n == 0 else str(n), 120 if n == 0 else 170 - int(u * 20.0), Color(Ui.CLAIR, a), 0, true, true)
+			for k in 5:
+				draw_rect(Rect2(S.x / 2 - 128 + k * 52, S.y * 0.34 + 26, 46, 5), Ui.ORANGE if k < mini(5, int(t) + 1) else Color(1, 1, 1, 0.25))
 		# fondus entre les plans et à la fin
 		# traversée de l atmosphère : voile de poussière orangée
 		var haze := clampf(1.0 - absf(t - Endgame.SPACE_AT) / 1.1, 0.0, 1.0)
@@ -1048,7 +1047,9 @@ class _Overlay extends Control:
 		if fade > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(0, 0, 0, clampf(fade, 0.0, 1.0)))
 		if t > END_AT:
 			var a := clampf((t - END_AT) / 1.0, 0.0, 1.0)
-			draw_string(font, Vector2(0, S.y * 0.45), "MISSION ACCOMPLIE", HORIZONTAL_ALIGNMENT_CENTER, S.x, 64, Color(1, 0.82, 0.25, a))
-			draw_string(font, Vector2(0, S.y * 0.45 + 50), "La fusée a quitté " + ("la Lune" if Mars.lune() else "Mars") + " avec la boîte", HORIZONTAL_ALIGNMENT_CENTER, S.x, 24, Color(1, 1, 1, a))
-			if t > END_AT + 2.5:
-				draw_string(font, Vector2(0, S.y * 0.45 + 110), "✕ / Espace : rejouer", HORIZONTAL_ALIGNMENT_CENTER, S.x, 20, Color(1, 1, 1, 0.8))
+			var y := S.y * 0.46
+			Ui.txt(self, Vector2(S.x / 2, y), "Mission accomplie", 104, Color(Ui.CLAIR, a), 0, true)
+			var l := 330.0 * smoothstep(0.0, 1.0, (t - END_AT) / 1.2)
+			draw_line(Vector2(S.x / 2 - l, y + 30), Vector2(S.x / 2 + l, y + 30), Color(Ui.ORANGE, a), 4.0)
+			Ui.txt(self, Vector2(S.x / 2, y + 74), "La fusée a quitté " + ("la Lune" if Mars.lune() else "Mars") + " avec la boîte à bord", 26, Color(Ui.CLAIR, 0.8 * a), 0)
+			if t > END_AT + 2.5: Ui.aides(self, Vector2(S.x / 2, y + 150), [["jump", "rejouer"]], 22, 1.0, 0)
