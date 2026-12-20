@@ -73,6 +73,7 @@ var sk: Skeleton3D
 var cur := ""
 var shape: CollisionShape3D
 var bones := {}
+var carrure := {}                # robots larges : écart des pieds et des bras (Perso.CARRURE)
 var held := {}          # modèles d'armes déjà créés
 var gun: Node3D = null  # arme affichée
 var up_w := 0.0         # poids de la posture de tir (haut du corps)
@@ -146,6 +147,7 @@ func _load_model() -> void:
 	_play("idle", 1.0)
 	ap.advance(0.0)
 	_fit_height()
+	carrure = Perso.CARRURE.get(perso_path, {})
 	_calib_mains()
 
 func _tune_model() -> void:
@@ -629,6 +631,7 @@ func animate(dt: float) -> void:
 	_play(n, ts)
 	ap.advance(dt)
 	_debout(dt)
+	_ecarte()
 	if seated and alive:
 		_sit_legs()
 		# le corps penche avec le buggy : rotation autour du bassin (qui reste sur le coussin)
@@ -676,6 +679,7 @@ func _debout(dt: float) -> void:
 	var ok := alive and not seated and not crouch and spd <= 0.3 and cur.ends_with("idle")
 	droit_w = lerpf(droit_w, 1.0 if ok else 0.0, minf(1.0, dt * 8))
 	if droit_w < 0.01 or not alive or seated: return
+	if carrure: _dos_droit(droit_w * 0.85)
 	var pieds := []
 	var monte := INF      # hauteur que le bassin peut prendre avec les deux pieds au sol
 	for c: String in ["Left", "Right"]:
@@ -686,6 +690,11 @@ func _debout(dt: float) -> void:
 		var L := (a.distance_to(b) + b.distance_to(p)) * 0.996
 		# pied ramené vers la verticale de la hanche
 		p = Vector3(lerpf(p.x, a.x, 0.35 * droit_w), p.y, lerpf(p.z, a.z, 0.6 * droit_w))
+		if carrure:
+			# pied à plat, largement écarté, un pied à peine devant l autre
+			var sg := 1.0 if c == "Left" else -1.0
+			var bas := -_my / _mscale.y + _cheville(c)
+			p = p.lerp(Vector3(sg * carrure.pieds * hips_h / _mscale.x, bas, a.z + sg * 0.04 * hips_h / _mscale.z), droit_w)
 		pieds.append(p)
 		monte = minf(monte, sqrt(maxf(L * L - Vector2(p.x - a.x, p.z - a.z).length_squared(), 0.0)) - (a.y - p.y))
 	monte = maxf(monte, 0.0) * droit_w
@@ -693,8 +702,39 @@ func _debout(dt: float) -> void:
 		var c: String = ["Left", "Right"][i]
 		var pied := sk.get_bone_global_pose(bones[c + "Foot"]).basis.get_rotation_quaternion()
 		_membre(bones[c + "UpLeg"], bones[c + "Leg"], bones[c + "Foot"], pieds[i] - Vector3(0, monte, 0), Vector3(0, 0, 1), 1.0)
+		if carrure:
+			var plat := Quaternion(Vector3.UP, 0.2 if i == 0 else -0.2) * sk.get_bone_global_rest(bones[c + "Foot"]).basis.get_rotation_quaternion()
+			pied = pied.slerp(plat, droit_w)
 		_oriente(bones[c + "Foot"], pied, 1.0)
 	model.position.y += monte * _mscale.y
+
+# hauteur de la cheville au-dessus du sol, pied à plat (repère du squelette)
+func _cheville(c: String) -> float:
+	var y := sk.get_bone_global_rest(bones[c + "Foot"]).origin.y
+	var bout := INF
+	for n: String in ["ToeBase", "Toe_End"]:
+		var b := sk.find_bone("mixamorig_" + c + n)
+		if b >= 0: bout = minf(bout, sk.get_bone_global_rest(b).origin.y)
+	return y - bout if bout < INF else y
+
+# remet le bassin, le dos et la tête dans la position droite d origine du modèle
+func _dos_droit(w: float) -> void:
+	for n: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
+		var b := sk.find_bone("mixamorig_" + n)
+		if b >= 0: sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(sk.get_bone_rest(b).basis.get_rotation_quaternion(), w))
+
+# en marche et en course : jambes un peu écartées pour que les gros pieds ne se croisent pas
+func _ecarte() -> void:
+	if carrure.is_empty() or not alive or seated or droit_w > 0.99: return
+	for c: String in ["Left", "Right"]:
+		var h0 := bones[c + "UpLeg"] as int
+		var f0 := bones[c + "Foot"] as int
+		if h0 < 0 or f0 < 0: return
+		var pied := sk.get_bone_global_pose(f0).basis.get_rotation_quaternion()
+		var sg := 1.0 if c == "Left" else -1.0
+		var manque: float = (carrure.pieds - absf(sk.get_bone_global_rest(h0).origin.x) * _mscale.x / hips_h) / 0.8      # 0.8 : longueur de jambe
+		_rotate_bone(h0, Quaternion(Vector3(0, 0, 1), sg * maxf(manque, 0.0) * (1.0 - droit_w)))
+		_oriente(f0, pied, 1.0)
 
 # position d un os dans le repère du squelette
 func _os(n: String) -> Vector3:
@@ -932,13 +972,14 @@ func _tenir_arme() -> void:
 		var vide := (1.0 if seated else droit_w) * (1.0 - tient_w * (1.0 if c == "Right" else deux))
 		if vide > 0.01 and not (arme and c == "Right"):
 			var sg := 1.0 if c == "Right" else -1.0
-			var m := _hand(c + "Arm") + (rt * sg * 0.26 + Vector3.DOWN * (0.66 if seated else 0.91) + fw * (0.55 if seated else 0.12)) * la      # assis : main vers le genou
+			var large: float = carrure.get("bras", 0.0)
+			var m := _hand(c + "Arm") + (rt * sg * (0.26 + large) + Vector3.DOWN * (0.66 if seated else 0.91) + fw * (0.55 if seated else 0.12)) * la      # assis : main vers le genou
 			_membre(bones[c + "Arm"], bones[c + "ForeArm"], bones[c + "Hand"], inv_st * m, sq.inverse() * (rt * sg * 0.6 - fw), vide)
 	if not arme: return
 	var t: String = cur_item().t
 	var ech := _taille(t)
 	# place de la main droite, depuis l épaule, en longueurs de bras : [à droite, en haut, devant]
-	var bas := Vector3(0.34, -0.86, 0.22)
+	var bas := Vector3(0.34 + float(carrure.get("bras", 0.0)), -0.86, 0.22)
 	var joue := Vector3(0.04, -0.22, 0.76)
 	if t == "minigun": joue = Vector3(0.12, -0.52, 0.66)
 	elif t == "rpg":

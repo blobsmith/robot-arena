@@ -18,6 +18,13 @@ const LIST := [
 		"height": 2.45, "h": 2.35, "hc": 1.65, "r": 0.5, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 ]
 
+# Robots aux gros pieds et au dos rond : les animations (faites pour un humain) leur croisent les pieds.
+# pieds = demi-écart des chevilles, bras = écart en plus des bras au repos (en hauteurs de hanches)
+const CARRURE := {
+	"res://assets/persos/robot/robot.fbx": {"pieds": 0.215, "bras": 0.03},
+	"res://assets/persos/mrv03/mrv03.fbx": {"pieds": 0.27, "bras": 0.12},
+}
+
 static func get_def(i: int) -> Dictionary:
 	return LIST[clampi(i, 0, LIST.size() - 1)]
 
