@@ -183,7 +183,7 @@ func _ready() -> void:
 	for mi in body.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).layers = 2
 	set_code(code)
-	engine = Sfx.attach("drone", self, -60.0, 6.0)   # moteur électrique : sifflement grave
+	engine = Sfx.attach("moteur", self, -60.0, 6.0)   # moteur électrique : grondement + sifflement
 
 func set_code(c: String) -> void:
 	code = c
@@ -339,7 +339,7 @@ func _pose(dt: float, real: float) -> void:
 		wheel_shapes[i].position = body.transform * w.position + Vector3.UP * 0.12
 	if engine:
 		var on := rider != null and not dead
-		engine.volume_db = lerpf(engine.volume_db, (-14.0 + real * 0.6) if on else -60.0, minf(1.0, dt * 3.0))
+		engine.volume_db = lerpf(engine.volume_db, (-11.0 + minf(real, 20.0) * 0.4) if on else -60.0, minf(1.0, dt * 3.0))
 		engine.pitch_scale = 0.4 + real * 0.035
 
 # ---------------- dégâts, feu, explosion

@@ -136,8 +136,7 @@ func _process(dt: float) -> void:
 	core_mat.emission_energy_multiplier = 2.0 + 3.0 * k + sin(t * (3.0 + 8.0 * k)) * 0.6
 	light.light_energy = 0.8 + 1.6 * k
 	if k > 0.0 and hum == null:
-		hum = Sfx.attach("drone", self, -14.0, 3.0)
-		hum.pitch_scale = 1.8
+		hum = Sfx.attach("borne", self, -8.0, 3.0)
 	elif k == 0.0 and hum != null:
 		hum.queue_free()
 		hum = null

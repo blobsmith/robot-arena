@@ -792,6 +792,8 @@ func _ignite() -> void:
 	create_tween().tween_method(func(v: float) -> void: _soot.set_shader_parameter("suie", v), 0.3, 1.0, 6.0)
 	r_snd = Sfx.attach("rocket", rocket, 8.0, 60.0)
 	r_snd.max_distance = 4000.0
+	r_snd.bus = "Sons"
+	create_tween().tween_property(r_snd, "volume_db", 8.0, 1.2).from(-14.0)   # les réacteurs montent en puissance
 	Sfx.at("explosion", rocket_base, 6.0, 0.55, 80.0)
 	# éclats de glace qui se détachent de la coque
 	_flakes = Fx._emitter(Fx._pmat(false), 0.5, 260, 5.0)
@@ -997,6 +999,10 @@ func _go_space() -> void:
 		_nav.append(mi)
 
 func _space_shot(t: float, dt: float) -> void:
+	if r_snd:   # dans l espace : réacteurs feutrés, puis silence avec le fondu au noir
+		var fin := clampf((t - END_AT + 1.2) / 2.5, 0.0, 1.0)
+		r_snd.max_db = move_toward(r_snd.max_db, -8.0, dt * 12.0)
+		r_snd.volume_db = lerpf(8.0, -90.0, fin)
 	var u := t - SPACE_AT
 	var side := Vector3(0.45, 0, 0.89).normalized()
 	var droite := Vector3.UP.cross(side).normalized()
