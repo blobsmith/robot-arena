@@ -133,8 +133,8 @@ func _draw() -> void:
 	y += 34
 	var l := [["joueur", "Toi", Ui.CLAIR], ["losange", "Objectif", Ui.ORANGE], ["module", "Module de départ", Ui.CLAIR], ["ennemi", "Robot qui tire", Ui.ROUGE],
 		["tourelle", "Tourelle", Ui.ROUGE], ["drone", "Drone", Color(0.8, 0.5, 1.0)]]
-	if duel: l = [["joueur", "Toi", Ui.CLAIR], ["ennemi", "Allié", Ui.GLACE], ["ennemi", "Adversaire qui tire", Ui.ROUGE],
-		["module", "Ton camp", Ui.GLACE], ["module", "Camp adverse", Ui.ROUGE]]
+	if duel: l = [["joueur", "Toi", Ui.CLAIR], ["ennemi", "Allié", Ui.VERT], ["ennemi", "Adversaire qui tire", Ui.ROUGE],
+		["module", "Ton camp", Ui.VERT], ["module", "Camp adverse", Ui.ROUGE]]
 	if cold and Settings.has_night(): l.append(["refuge", "Refuge chaud", Ui.ORANGE])
 	for i in l.size():
 		var c := Vector2(x + 12 + (i % 2) * 190, y + (i / 2) * 34)
@@ -220,7 +220,7 @@ func _contenu() -> void:
 		for f: Fighter in duel.stats:
 			if f == player or f.team != Duel.NOUS or not f.alive: continue
 			var p: Vector2 = to.call(f.global_position)
-			if dans.call(p, 8): _signe(z, "ennemi", p, Ui.GLACE, 0.0)
+			if dans.call(p, 8): _signe(z, "ennemi", p, Ui.VERT, 0.0)
 	# ennemis repérés parce qu ils tirent
 	for f in seen:
 		var p: Vector2 = to.call((f as Fighter).global_position)

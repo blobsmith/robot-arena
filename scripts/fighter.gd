@@ -44,8 +44,6 @@ var _aura_t := randf() * TAU
 const AURA_BOX := Color(0.25, 0.55, 1.0)
 const AURA_PLAYER := Color(0.2, 1.0, 0.35)
 const AURA_ENEMY := Color(1.0, 0.12, 0.08)
-const AURA_FLAG := Color(1.0, 0.72, 0.15)     # porteur du drapeau
-const AURA_ALLY := Color(0.15, 0.5, 1.0)      # robot du même camp que le joueur
 var err := 0.0                   # imprécision ajoutée (bots)
 var h := H_STAND
 var tw := 0.0
@@ -96,9 +94,7 @@ func allied(f: Fighter) -> bool:
 
 func _aura_col() -> Color:
 	if has_box: return AURA_BOX
-	if has_flag: return AURA_FLAG
-	if self is Player: return AURA_PLAYER
-	return AURA_ALLY if team == Duel.NOUS else AURA_ENEMY
+	return AURA_PLAYER if self is Player or team == Duel.NOUS else AURA_ENEMY
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -157,6 +153,7 @@ func _load_model() -> void:
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		(m as MeshInstance3D).layers = 2   # les décalques au sol (cercles, cratères) ne se projettent pas sur les robots
 	_tune_model()
+	habille_camp()
 	_play("idle", 1.0)
 	ap.advance(0.0)
 	_fit_height()
@@ -165,6 +162,17 @@ func _load_model() -> void:
 
 func _tune_model() -> void:
 	pass
+
+# modes à deux camps : tout le robot prend la couleur de son camp, vert pour le joueur et ses alliés, rouge en face
+func habille_camp() -> void:
+	if team == 0: return
+	if self is Bot and not (self as Bot).K.has("model"): paint_robot(0.36 if team == Duel.NOUS else 0.0, 0.18, 0.42)      # robot peint : gris à peine teinté
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/camp.gdshader")
+	m.set_shader_parameter("couleur", AURA_PLAYER if team == Duel.NOUS else AURA_ENEMY)
+	m.set_shader_parameter("teinte", 0.05 if self is Player else 0.2)      # plus discret sur le joueur, vu de près
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).material_overlay = m
 
 # matières du robot (comme tuneChar en JS) : peinture de couleur sur les 2 premières matières,
 # voyants lumineux verts, métal sombre et métal brossé
@@ -376,7 +384,7 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	if not w.get("beam", false) and it.t != "rpg":
 		Fx.casing(mz - d * 0.75, Vector3(-cos(yaw), 0, sin(yaw)), feu)
 	var snd: String = {"minigun": "mg", "rpg": "pump"}.get(it.t, it.t)
-	var tcol := Color(1, 0.66, 0.26) if self is Player else (Color(0.4, 0.75, 1.0) if team == Duel.NOUS else Color(1, 0.36, 0.2))
+	var tcol := Color(1, 0.66, 0.26) if self is Player else (Color(0.35, 1.0, 0.45) if team == Duel.NOUS else Color(1, 0.36, 0.2))
 	# laser de drone : un gros rayon qui suit la visée pendant 0,9 s
 	if w.get("beam", false):
 		beam_t = BEAM_T
@@ -658,7 +666,7 @@ func animate(dt: float) -> void:
 	# lumière du robot : elle palpite, et passe au bleu avec la boîte
 	_aura_t += dt
 	aura.visible = alive
-	aura.light_energy = 3.0 + 0.8 * sin(_aura_t * 4.0)
+	aura.light_energy = (3.0 + 0.8 * sin(_aura_t * 4.0)) * (0.45 if team != 0 else 1.0)      # deux camps : le robot est déjà teinté
 	aura.light_color = aura.light_color.lerp(_aura_col(), minf(1.0, dt * 5.0))
 	# phares la nuit
 	var cd_ := get_tree().get_first_node_in_group("cold")

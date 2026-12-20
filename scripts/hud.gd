@@ -366,7 +366,7 @@ func _score(S: Vector2) -> void:
 	Ui.txt(self, Vector2(cx, y + 23), "But", 15, Ui.GRIS, 0)
 	Ui.txt(self, Vector2(cx, y + 49), str(Settings.but), 28, Ui.CLAIR, 0, true)
 
-# --- élimination : une flèche bleue au-dessus des alliés, même derrière un mur
+# --- élimination : une flèche verte au-dessus des alliés, même derrière un mur
 func _allies(S: Vector2) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
@@ -377,7 +377,7 @@ func _allies(S: Vector2) -> void:
 		var sp := cam.unproject_position(p)
 		var a := clampf((sp.distance_to(S / 2) - 20.0) / 80.0, 0.25, 0.95)
 		Ui.fleche(self, sp, Vector2.DOWN, 9.0, Color(Ui.ENCRE, 0.7 * a))
-		Ui.fleche(self, sp, Vector2.DOWN, 6.5, Color(Ui.GLACE, a))
+		Ui.fleche(self, sp, Vector2.DOWN, 6.5, Color(Ui.VERT, a))
 		var d := f.global_position.distance_to(player.global_position)
 		if d > 15.0: Ui.txt(self, sp - Vector2(0, 13), "%d m" % roundi(d), 15, Color(Ui.CLAIR, 0.8 * a), 0, true, true)
 

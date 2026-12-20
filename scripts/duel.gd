@@ -4,7 +4,7 @@ extends Node
 # le nombre d éliminations choisi dans le menu (Settings.but) gagne.
 # La carte est celle de la mission ; la mission, les tourelles, les drones et le rover sont seulement mis de côté.
 
-const NOUS := 1      # camp du joueur (bleu)
+const NOUS := 1      # camp du joueur (vert)
 const EUX := 2       # camp adverse (rouge)
 const EQUIPES := {NOUS: ["soldat", "eclaireur", "tireur"], EUX: ["soldat", "eclaireur", "tireur", "commando"]}
 # modules de départ de chaque côté de la Base Arès (indices dans Mars.SPAWNS), à peu près à la même distance du centre
@@ -21,7 +21,7 @@ var fini := false
 var gagne := false
 
 static func couleur(camp: int) -> Color:
-	return Ui.GLACE if camp == NOUS else Ui.ROUGE
+	return Ui.VERT if camp == NOUS else Ui.ROUGE
 
 func _init(m: Node3D) -> void:
 	main = m
@@ -63,6 +63,7 @@ func _cotes() -> void:
 
 func _enrole(f: Fighter, c: int) -> void:
 	f.team = c
+	f.habille_camp()
 	stats[f] = [0, 0]
 
 # la mission et les dangers neutres : seuls les deux camps comptent
