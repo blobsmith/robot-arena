@@ -490,9 +490,24 @@ func _mine() -> void:
 	var hs := 11
 	for p: Vector3 in [Vector3(-7, 0, 5), Vector3(6, 0, -6), Vector3(-5, 0, -7)]:
 		var q := dc + p
-		var low := gy(q.x, q.z)                 # posé au plus bas : il s appuie contre la marche
-		for k in 8: low = minf(low, gy(q.x + cos(k * PI / 4) * 2.8, q.z + sin(k * PI / 4) * 2.8))
-		part(HardSurface.heap(3.2, 2.1, hs), HardSurface.ore_material(), Vector3(q.x, low, q.z))
+		var low := gy(q.x, q.z)
+		var relief := func(x: float, z: float) -> float: return gy(q.x + x, q.z + z) - low      # le tas épouse la pente
+		part(HardSurface.heap(3.0, 1.9, hs, relief), HardSurface.ore_material(), Vector3(q.x, low, q.z), Vector3.ZERO, "none")
+		var corps := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = HardSurface.heap(3.0, 1.9, hs, relief, false).create_trimesh_shape()
+		corps.position = Vector3(q.x, low, q.z)
+		corps.add_child(cs)
+		add_child(corps)
+		var lu := OmniLight3D.new()            # lueur violette du minerai sur le sol autour
+		lu.light_color = Color(0.55, 0.22, 1.0)
+		lu.light_energy = 0.5
+		lu.omni_range = 6.5
+		lu.position = Vector3(q.x, low + 2.9, q.z)
+		lu.distance_fade_enabled = true
+		lu.distance_fade_begin = 70.0
+		lu.distance_fade_length = 15.0
+		add_child(lu)
 		hs += 1
 	# convoyeur incliné : du fond de la fosse jusqu'à l'usine (on peut marcher dessus)
 	var a := dc + Vector3(4.0, 1.4, 0)
@@ -517,22 +532,27 @@ func _mine() -> void:
 	part(cyl(0.95, 0.4, 16), lamp(Color("ff6a1a")), u + Vector3(3, 20.1, 2.5), Vector3.ZERO, "none")
 	for w in 3:
 		part(box(Vector3(0.05, 1.0, 1.6)), lamp(Color("ffd18a")), u + Vector3(5.03, 4.5, -3 + w * 3.0), Vector3.ZERO, "none")
-	# camion-benne
+	# porteur de minerai
 	_truck(Vector3(c.x - 24, gy(c.x - 24, c.y + 8), c.y + 8), 0.8)
 
 func _truck(p: Vector3, yaw: float) -> void:
 	var t := MineTruck.new()
-	# posé sur la pente : sol mesuré sous les quatre roues, pneus à peine enfoncés
+	# posé sur la pente : sol mesuré sous les roues avant et arrière, à peine enfoncées
 	var b := Basis(Vector3.UP, yaw)
 	var h := []
-	for w: Vector3 in [Vector3(-1.8, 0, -2.1), Vector3(1.8, 0, -2.1), Vector3(-1.8, 0, 2.35), Vector3(1.8, 0, 2.35)]:
+	for w: Vector3 in [Vector3(-2.05, 0, -3.2), Vector3(2.05, 0, -3.2), Vector3(-2.05, 0, 2.9), Vector3(2.05, 0, 2.9)]:
 		var q := p + b * w
 		h.append(gy(q.x, q.z))
-	var ax := Vector3(3.6, (h[1] + h[3] - h[0] - h[2]) / 2.0, 0).normalized()
-	var az := Vector3(0, (h[2] + h[3] - h[0] - h[1]) / 2.0, 4.45)
+	var ax := Vector3(4.1, (h[1] + h[3] - h[0] - h[2]) / 2.0, 0).normalized()
+	var az := Vector3(0, (h[2] + h[3] - h[0] - h[1]) / 2.0, 6.1)
 	var up := az.cross(ax).normalized()
 	t.basis = b * Basis(ax, up, ax.cross(up))
-	t.position = Vector3(p.x, (h[0] + h[1] + h[2] + h[3]) / 4.0 - 0.08, p.z)
+	t.position = Vector3(p.x, (h[0] + h[1] + h[2] + h[3]) / 4.0 - 0.06, p.z)
+	# chaque roue suit le relief grâce à son bras articulé
+	for i in 6:
+		var w := MineTruck.AXES[i] as Vector3
+		var m := t.transform * Vector3(w.x, 0, w.z)
+		t.debat[i] = clampf(gy(m.x, m.z) - 0.05 - m.y, -0.35, 0.35)
 	add_child(t)
 
 # ================= MER DE DUNES : capsule écrasée =================
