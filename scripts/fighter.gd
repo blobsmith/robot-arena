@@ -39,14 +39,18 @@ var last_cause := ""            # cause des derniers dégâts sans attaquant (fr
 var headlight: SpotLight3D
 var aura: OmniLight3D          # lumière autour du robot : verte (joueur), rouge (ennemis), bleue pour celui qui porte la boîte
 var has_box := false
+var has_flag := false            # porte le drapeau adverse (mode Drapeau)
 var _aura_t := randf() * TAU
 const AURA_BOX := Color(0.25, 0.55, 1.0)
 const AURA_PLAYER := Color(0.2, 1.0, 0.35)
 const AURA_ENEMY := Color(1.0, 0.12, 0.08)
+const AURA_FLAG := Color(1.0, 0.72, 0.15)     # porteur du drapeau
+const AURA_ALLY := Color(0.15, 0.5, 1.0)      # robot du même camp que le joueur
 var err := 0.0                   # imprécision ajoutée (bots)
 var h := H_STAND
 var tw := 0.0
 var dummy := false
+var team := 0                    # camp (0 : chacun pour soi ; voir Duel)
 
 # vie et inventaire (emplacement 0 = mains vides, 1..5 = objets)
 var hp := 100
@@ -86,6 +90,15 @@ const SH_MAX := 100.0
 var bubble: MeshInstance3D      # bulle de bouclier (visible quand elle arrête un tir)
 var bubble_flash := 0.0
 var bubble_hit_t := 1.0
+
+func allied(f: Fighter) -> bool:
+	return team != 0 and f != null and f.team == team
+
+func _aura_col() -> Color:
+	if has_box: return AURA_BOX
+	if has_flag: return AURA_FLAG
+	if self is Player: return AURA_PLAYER
+	return AURA_ALLY if team == Duel.NOUS else AURA_ENEMY
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -363,7 +376,7 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	if not w.get("beam", false) and it.t != "rpg":
 		Fx.casing(mz - d * 0.75, Vector3(-cos(yaw), 0, sin(yaw)), feu)
 	var snd: String = {"minigun": "mg", "rpg": "pump"}.get(it.t, it.t)
-	var tcol := Color(1, 0.66, 0.26) if self is Player else Color(1, 0.36, 0.2)
+	var tcol := Color(1, 0.66, 0.26) if self is Player else (Color(0.4, 0.75, 1.0) if team == Duel.NOUS else Color(1, 0.36, 0.2))
 	# laser de drone : un gros rayon qui suit la visée pendant 0,9 s
 	if w.get("beam", false):
 		beam_t = BEAM_T
@@ -503,7 +516,12 @@ func _jitter(d: Vector3, s: float) -> Vector3:
 	return (d + Vector3(randf_range(-s, s), randf_range(-s, s), randf_range(-s, s))).normalized()
 
 func _ray(o: Vector3, d: Vector3, dist: float) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(o, o + d * dist, 1 | 2, [get_rid(), ride_rid] if ride_rid.is_valid() else [get_rid()])
+	var sans: Array[RID] = [get_rid()]
+	if ride_rid.is_valid(): sans.append(ride_rid)
+	if team != 0:      # les tirs traversent les alliés
+		for f in get_tree().get_nodes_in_group("fighters"):
+			if f != self and allied(f): sans.append((f as Fighter).get_rid())
+	var q := PhysicsRayQueryParameters3D.create(o, o + d * dist, 1 | 2, sans)
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
 func _apply_hit(hh: Dictionary, dmg: float, melee := false) -> void:
@@ -524,7 +542,7 @@ func _apply_hit(hh: Dictionary, dmg: float, melee := false) -> void:
 		hit_landed.emit(c, n, head)
 
 func damage(dmg: int, att: Fighter, _head: bool) -> void:
-	if not alive: return
+	if not alive or (att != self and allied(att)): return
 	hurt_t = 0.5
 	if att: last_cause = ""
 	if sh > 0:
@@ -641,7 +659,7 @@ func animate(dt: float) -> void:
 	_aura_t += dt
 	aura.visible = alive
 	aura.light_energy = 3.0 + 0.8 * sin(_aura_t * 4.0)
-	aura.light_color = aura.light_color.lerp(AURA_BOX if has_box else (AURA_PLAYER if self is Player else AURA_ENEMY), minf(1.0, dt * 5.0))
+	aura.light_color = aura.light_color.lerp(_aura_col(), minf(1.0, dt * 5.0))
 	# phares la nuit
 	var cd_ := get_tree().get_first_node_in_group("cold")
 	var nt: float = cd_.get("night") if cd_ else 0.0

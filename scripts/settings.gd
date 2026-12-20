@@ -28,6 +28,21 @@ var difficulty := 0
 var planet := 1
 var perso := 0          # perso du joueur (index dans Perso.LIST), choisi dans le menu
 
+# mode de jeu : 0 = mission (fusée), 1 = élimination (deux camps, voir duel.gd), 2 = drapeau (capture.gd) ; test : --mode=1 --but=20
+var mode := 0
+var but := 20           # éliminations à atteindre
+const BUTS := [20, 30]
+var rejouer := false    # la scène repart dans le même mode, sans repasser par le menu
+
+func set_mode(m: int, b: int) -> void:
+	mode = clampi(m, 0, 2)
+	but = b
+	var c := ConfigFile.new()
+	c.load(CFG)
+	c.set_value("jeu", "mode", mode)
+	c.set_value("jeu", "but", but)
+	c.save(CFG)
+
 # combien de membres du groupe visent déjà le joueur (hors celui qui demande)
 func on_player(group: String, me: Node) -> int:
 	var n := 0
@@ -39,9 +54,9 @@ const CFG := "user://settings.cfg"
 func diff(table: Array) -> float:
 	return float(table[clampi(difficulty, 0, 2)])
 
-# la nuit glaciale (froid + météorites) n existe qu en Difficile
+# la nuit glaciale (froid + météorites) n existe qu en Difficile, dans la mission
 func has_night() -> bool:
-	return difficulty >= 2
+	return difficulty >= 2 and mode == 0
 
 func diff_name() -> String:
 	return DIFF_NAMES[clampi(difficulty, 0, 2)]
@@ -114,9 +129,15 @@ func _ready() -> void:
 		difficulty = int(c.get_value("jeu", "difficulte", 0))
 		perso = clampi(int(c.get_value("jeu", "perso", 0)), 0, Perso.LIST.size() - 1)
 		quality = clampi(int(c.get_value("jeu", "graphismes", quality)), 0, 2)
+		mode = clampi(int(c.get_value("jeu", "mode", 0)), 0, 2)
+		but = int(c.get_value("jeu", "but", 20))
+		if not but in BUTS: but = BUTS[0]
+	if Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--shot")): mode = 0      # tests : mission par défaut
 	for a in OS.get_cmdline_user_args():   # test : --diff=0|1|2
 		if a.begins_with("--diff="): difficulty = clampi(int(a.substr(7)), 0, 2)
 		if a.begins_with("--qual="): quality = clampi(int(a.substr(7)), 0, 2)
+		if a.begins_with("--mode="): mode = clampi(int(a.substr(7)), 0, 2)
+		if a.begins_with("--but="): but = int(a.substr(6))
 		if a.begins_with("--planet="): planet = clampi(int(a.substr(9)), 0, 1)
 		if a.begins_with("--perso="): perso = clampi(int(a.substr(8)), 0, Perso.LIST.size() - 1)
 	_bind("pause", [JOY_BUTTON_START], [KEY_ESCAPE])

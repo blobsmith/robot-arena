@@ -17,6 +17,7 @@ var dome: SpawnDome
 var open_t := -1.0     # compte à rebours avant ouverture
 var is_open := false
 var occupant: Fighter = null
+var camp := 0          # camp à qui il sert (mode élimination)
 
 static var _mats := {}
 
@@ -143,6 +144,15 @@ func occupy(f: Fighter, wait: float) -> void:
 	var fw := global_basis.z
 	f.yaw = atan2(fw.x, fw.z)
 	dome.raise(f, wait)
+
+# remet le module au repos (changement de mode juste avant le début de la partie)
+func vider() -> void:
+	occupant = null
+	open_t = -1.0
+	dome.owner_f = null
+	dome.strength = 0.0
+	dome.collision_layer = 0
+	dome.mesh.visible = false
 
 func _close() -> void:
 	is_open = false

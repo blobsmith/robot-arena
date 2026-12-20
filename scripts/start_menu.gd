@@ -1,10 +1,10 @@
 class_name StartMenu
 extends Control
-# Menu de départ : titre, choix du perso (aperçu 3D qui tourne), choix de la difficulté, bouton JOUER.
+# Menu de départ : titre, mode de jeu, difficulté, graphismes, choix du perso (aperçu 3D qui tourne), bouton JOUER.
 # Le jeu est en pause derrière.
-# Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = difficulté, L1 R1 = graphismes, ✕ pour jouer.
-# Clavier : ← → / Q D = perso, ↑ ↓ / Z S = difficulté, G = graphismes, Entrée ou Espace pour jouer.
-# Souris : flèches ou clic sur l'aperçu = perso suivant, clic sur une difficulté ou un niveau de graphismes, clic sur JOUER.
+# Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = mode, △ = difficulté, □ = éliminations, L1 R1 = graphismes, ✕ pour jouer.
+# Clavier : ← → / Q D = perso, ↑ ↓ / Z S = mode, F = difficulté, R = éliminations, G = graphismes, Entrée ou Espace pour jouer.
+# Souris : clic sur ce qu on veut ; flèches ou aperçu = perso suivant.
 
 signal started
 
@@ -13,8 +13,14 @@ const INFO := [
 	"Dégâts et robots normaux, toujours le jour",
 	"Plus de dégâts, robots précis, nuit glaciale et météorites",
 ]
+const MODES := [["Mission", "Fais décoller la fusée avant les autres robots"], ["Élimination", "4 contre 4, le premier camp au but gagne"],
+	["Drapeau", "Vole le drapeau, plante-le à la navette, tiens la zone"]]
 
+var msel := 0         # mode de jeu
+var bsel := 20        # éliminations à atteindre
 var sel := 0          # difficulté
+var _diffs: Array[Rect2] = []
+var _buts: Array[Rect2] = []
 var psel := 0         # perso
 var qsel := 2         # graphismes
 var _quals: Array[Rect2] = []
@@ -67,6 +73,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	sel = Settings.difficulty
+	msel = Settings.mode
+	bsel = Settings.but
 	psel = Settings.perso
 	qsel = Settings.quality
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -171,10 +179,23 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func _move(d: int) -> void:
-	var n := clampi(sel + d, 0, 2)
-	if n != sel:
-		sel = n
-		Sfx.ui("beep", -10.0, 1.2 + sel * 0.15)
+	var n := clampi(msel + d, 0, MODES.size() - 1)
+	if n != msel:
+		msel = n
+		Sfx.ui("beep", -10.0, 1.2 + msel * 0.15)
+
+func _diff(i: int) -> void:
+	if i == sel: return
+	sel = i
+	Sfx.ui("beep", -10.0, 1.2 + sel * 0.15)
+
+func _but(b: int) -> void:
+	if msel != 1 or b == bsel: return
+	bsel = b
+	Sfx.ui("beep", -10.0, 1.3)
+
+func _but_suivant() -> void:
+	_but(Settings.BUTS[(Settings.BUTS.find(bsel) + 1) % Settings.BUTS.size()])
 
 func _perso(d: int) -> void:
 	psel = posmod(psel + d, Perso.LIST.size())
@@ -190,6 +211,7 @@ func _qual(q: int) -> void:
 
 func _go() -> void:
 	Settings.set_difficulty(sel)
+	Settings.set_mode(msel, bsel)
 	Settings.set_perso(psel)
 	Sfx.ui("beep", -4.0, 1.6)
 	started.emit()
@@ -202,6 +224,8 @@ func _input(e: InputEvent) -> void:
 			KEY_UP, KEY_W: _move(-1)
 			KEY_DOWN, KEY_S: _move(1)
 			KEY_G: _qual((qsel + 1) % 3)
+			KEY_F: _diff((sel + 1) % 3)
+			KEY_R: _but_suivant()
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _go()
 	elif e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
@@ -211,6 +235,8 @@ func _input(e: InputEvent) -> void:
 			JOY_BUTTON_DPAD_DOWN: _move(1)
 			JOY_BUTTON_LEFT_SHOULDER: _qual(qsel - 1)
 			JOY_BUTTON_RIGHT_SHOULDER: _qual(qsel + 1)
+			JOY_BUTTON_Y: _diff((sel + 1) % 3)
+			JOY_BUTTON_X: _but_suivant()
 			JOY_BUTTON_A: _go()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		if _play.has_point(e.position): _go()
@@ -218,10 +244,12 @@ func _input(e: InputEvent) -> void:
 		elif _right.has_point(e.position) or _panel.has_point(e.position): _perso(1)
 		for i in _quals.size():
 			if _quals[i].has_point(e.position): _qual(i)
+		for i in _diffs.size():
+			if _diffs[i].has_point(e.position): _diff(i)
 		for i in _rows.size():
-			if _rows[i].has_point(e.position):
-				if e.double_click: _go()
-				else: _move(i - sel)
+			if _rows[i].has_point(e.position): _move(i - msel)
+		for i in _buts.size():
+			if _buts[i].has_point(e.position): _but(Settings.BUTS[i])
 	get_viewport().set_input_as_handled()
 
 func _draw() -> void:
@@ -233,27 +261,50 @@ func _draw() -> void:
 	var w := 560.0
 	# ---- titre
 	var h0 := maxf(0.0, (S.y - 900.0) / 2.0)      # écran plus haut que 16:9 : la colonne reste centrée
-	Ui.txt(self, Vector2(x - 4, h0 + 170), "Robot Arena", 124, Ui.CLAIR, -1, true)
-	draw_rect(Rect2(x, h0 + 196, 96, 5), Ui.ORANGE)
-	Ui.txt(self, Vector2(x, h0 + 238), "Fais décoller la fusée avant les autres robots", 22, Ui.GRIS)
-	# ---- difficulté
-	var y := h0 + 306.0
-	Ui.txt(self, Vector2(x, y), "Difficulté", 24, Ui.CLAIR, -1, true)
+	Ui.txt(self, Vector2(x - 4, h0 + 128), "Robot Arena", 104, Ui.CLAIR, -1, true)
+	draw_rect(Rect2(x, h0 + 150, 96, 5), Ui.ORANGE)
+	# ---- mode de jeu
+	var y := h0 + 198.0
+	Ui.txt(self, Vector2(x, y), "Mode de jeu", 24, Ui.CLAIR, -1, true)
 	Ui.touche(self, Vector2(x + w - Ui.larg_touche("ud", 24.0), y - 8), "ud", 24.0, 0.8)
 	y += 16
 	_rows.clear()
-	for i in 3:
-		var on := i == sel
-		var r := Rect2(x, y, w, 78)
+	_buts.clear()
+	for i in MODES.size():
+		var on := i == msel
+		var r := Rect2(x, y, w, 74)
 		_rows.append(r)
 		Ui.plaque(self, r, Color(1, 1, 1, 0.13) if on else Color(1, 1, 1, 0.045))
 		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
-		Ui.txt(self, r.position + Vector2(24, 36), Settings.DIFF_NAMES[i], 30, Ui.CLAIR if on else Ui.GRIS, -1, true)
-		Ui.txt(self, r.position + Vector2(24, 61), INFO[i], 17, Color(Ui.CLAIR, 0.8) if on else Color(Ui.GRIS, 0.75))
-		for k in 3:          # niveau : une, deux ou trois barres
-			var h := 9.0 + k * 6.0
-			draw_rect(Rect2(r.end.x - 60 + k * 13, r.position.y + 43 - h, 8, h), (Ui.ORANGE if on else Ui.GRIS) if k <= i else Color(1, 1, 1, 0.13))
-		y += 88
+		Ui.txt(self, r.position + Vector2(24, 36), MODES[i][0], 30, Ui.CLAIR if on else Ui.GRIS, -1, true)
+		Ui.txt(self, r.position + Vector2(24, 61), MODES[i][1], 17, Color(Ui.CLAIR, 0.8) if on else Color(Ui.GRIS, 0.75))
+		if i == 1:          # nombre d éliminations à atteindre
+			for k in Settings.BUTS.size():
+				var bo: bool = Settings.BUTS[k] == bsel
+				var b := Rect2(r.end.x - 20 - (Settings.BUTS.size() - k) * 60, r.position.y + 20, 54, 38)
+				_buts.append(b)
+				Ui.plaque(self, b, Color(Ui.ORANGE if on else Ui.GRIS, 0.9 if on else 0.35) if bo else Color(1, 1, 1, 0.08), 8.0)
+				Ui.txt(self, b.get_center() + Vector2(0, 8), str(Settings.BUTS[k]), 23, Ui.ENCRE if bo else Ui.GRIS, 0, true)
+			if on: Ui.touche(self, Vector2(_buts[0].position.x - Ui.larg_touche("but", 24.0) - 10, r.position.y + 39), "but", 24.0, 0.8)
+		y += 82
+	# ---- difficulté
+	y += 34
+	Ui.txt(self, Vector2(x, y), "Difficulté", 24, Ui.CLAIR, -1, true)
+	Ui.touche(self, Vector2(x + w - Ui.larg_touche("diff", 24.0), y - 8), "diff", 24.0, 0.8)
+	y += 16
+	var dw := (w - 20.0) / 3.0
+	_diffs.clear()
+	for i in 3:
+		var on := i == sel
+		var r := Rect2(x + i * (dw + 10.0), y, dw, 48)
+		_diffs.append(r)
+		Ui.plaque(self, r, Color(1, 1, 1, 0.13) if on else Color(1, 1, 1, 0.045))
+		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
+		Ui.txt(self, r.get_center() + Vector2(0, 8), Settings.DIFF_NAMES[i], 23, Ui.CLAIR if on else Ui.GRIS, 0, true)
+	y += 72
+	var inf: String = INFO[sel]
+	if msel > 0: inf = inf.replace(", toujours le jour", "").replace(", nuit glaciale et météorites", "")
+	Ui.txt(self, Vector2(x, y), inf, 17, Color(Ui.CLAIR, 0.75))
 	# ---- graphismes
 	y += 38
 	Ui.txt(self, Vector2(x, y), "Graphismes", 24, Ui.CLAIR, -1, true)
@@ -269,7 +320,7 @@ func _draw() -> void:
 		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
 		Ui.txt(self, r.get_center() + Vector2(0, 8), Settings.QUAL_NAMES[i], 23, Ui.CLAIR if on else Ui.GRIS, 0, true)
 	# ---- jouer
-	_play = Rect2(x, y + 78, w, 80)
+	_play = Rect2(x, y + 74, w, 80)
 	Ui.plaque(self, _play, Ui.ORANGE.lerp(Color.WHITE, 0.10 + 0.10 * sin(t * 4.0)), 16.0)
 	Ui.txt(self, _play.get_center() + Vector2(0, 14), "Jouer", 44, Ui.ENCRE, 0, true)
 	Ui.touche(self, Vector2(_play.end.x - Ui.larg_touche("ok", 34.0) - 26, _play.get_center().y), "ok", 34.0)

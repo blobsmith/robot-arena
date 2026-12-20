@@ -57,6 +57,11 @@ var dash_cd := 2.0
 var snipe_t := 0.0      # tireur : temps passé posté au même endroit
 var exit_pt := Vector3.INF   # sortie du module de départ (INF = pas de sortie en cours)
 var exit_wait := 0.0
+var duel: Duel = null   # mode élimination : va vers les adversaires au lieu de se promener
+var _repere := Vector3.ZERO   # modes à deux camps : où il était il y a 2 s, pour voir s il est coincé
+var _repere_t := 0.0
+var _butin_t := 0.0     # temps passé à courir après la même arme ; négatif : il y a renoncé pour un moment
+var cap_t := 0.0        # avant de choisir une nouvelle direction
 var gren_cd := 3.0      # commando : délai avant la prochaine grenade
 
 func _ready() -> void:
@@ -156,7 +161,7 @@ func _pick(dist: float) -> int:
 
 func damage(dmg: int, att: Fighter, head: bool) -> void:
 	super(dmg, att, head)
-	if alive and att and att != self:
+	if alive and att and att != self and not allied(att):
 		target = att
 		mem = 5.0
 		_react_build(att)
@@ -202,19 +207,22 @@ func _physics_process(dt: float) -> void:
 	bcd -= dt
 	mem -= dt
 	think -= dt
+	cap_t -= dt
+	if duel: _degage(dt)
 	if think <= 0:
 		think = randf_range(0.3, 0.6)
 		var eye := _eye()
 		var best: Fighter = null
-		var bd := VIEW
+		var bd := duel.portee(self) if duel and target == null else VIEW
 		for e in get_tree().get_nodes_in_group("fighters"):
 			var f := e as Fighter
-			if f == self or not f.alive or f.dummy: continue
+			if f == self or not f.alive or f.dummy or allied(f): continue
 			var d := f.global_position.distance_to(global_position)
 			# difficulté : le joueur est repéré de moins loin, et peu de robots l attaquent à la fois
 			if f is Player and target != f:
 				if d > VIEW * Settings.diff(Settings.SPOT): continue
 				if Settings.on_player("fighters", self) >= int(Settings.diff(Settings.MAX_BOTS_ON_PLAYER)): continue
+			if f.has_flag: d *= 0.5           # le porteur du drapeau d abord
 			if d < bd and _los(eye, _aim_point(f)):
 				bd = d
 				best = f
@@ -227,11 +235,20 @@ func _physics_process(dt: float) -> void:
 			vis = false
 			if mem <= 0: target = null
 		# sans ennemi en vue : va chercher la boîte au sol ou une arme s il lui reste une place
-		var goal := _loot_goal() if target == null else Vector3.INF
+		var goal := _loot_goal() if target == null and not (duel and (_butin_t < 0.0 or cap_t > 1.0 or duel.sans_butin(self))) else Vector3.INF
 		if goal != Vector3.INF:
+			_butin_t += 0.45
+			if _butin_t > 7.0: _butin_t = -20.0
 			wx = goal.x
 			wz = goal.z
-		elif target == null and (Vector2(wx - global_position.x, wz - global_position.z).length() < 4 or stuck > 1.5):
+		elif duel and (target == null or duel.fonce(self)) and (cap_t <= 0.0 or stuck > 1.5 or Vector2(wx - global_position.x, wz - global_position.z).length() < 4):
+			var coince := stuck > 1.5
+			stuck = 0.0
+			cap_t = 2.5 if coince else duel.cadence()      # coincé : petit détour avant de repartir
+			var c := global_position + Vector3(randf_range(-25, 25), 0, randf_range(-25, 25)) if coince else duel.cap(self)
+			wx = clampf(c.x, -165, 165)
+			wz = clampf(c.z, -165, 165)
+		elif target == null and not duel and (Vector2(wx - global_position.x, wz - global_position.z).length() < 4 or stuck > 1.5):
 			stuck = 0.0
 			wx = clampf(global_position.x + randf_range(-45, 45), -165, 165)
 			wz = clampf(global_position.z + randf_range(-45, 45), -165, 165)
@@ -289,6 +306,10 @@ func _physics_process(dt: float) -> void:
 		var r := Vector2(-cos(yaw), sin(yaw))
 		var side := 0.0 if crouch else (0.4 if kind == "colosse" else 0.8)
 		mv = f * fwd + r * strafe * side
+		if duel and duel.fonce(self):      # avance vers l objectif sans cesser de se battre
+			var o := Vector2(wx - global_position.x, wz - global_position.z)
+			crouch = false
+			if o.length() > 1.0: mv = o.normalized() + r * strafe * side * 0.35
 		var want := _pick(dist)
 		if slot != want: switch_slot(want)
 		var it = cur_item()
@@ -328,8 +349,9 @@ func _physics_process(dt: float) -> void:
 	sp *= 1.0 - 0.35 * frost
 	if mv.length() > 1: mv = mv.normalized()
 	var fd := Vector2(sin(yaw), cos(yaw)).dot(mv.normalized()) if mv.length() > 0.01 else 1.0
-	if fd < 0.7: sp = minf(sp, 3.6)
-	if aiming and dash_t <= 0: sp = minf(sp, 4.0)
+	if fd < 0.7: sp = minf(sp, 5.5 if duel and duel.fonce(self) else 3.6)
+	if aiming and dash_t <= 0: sp = minf(sp, 5.5 if duel and duel.fonce(self) else 4.0)
+	if has_flag: sp = minf(K.speed, Capture.V_PORTEUR)
 	_set_h(h_crouch if crouch else h_stand)
 	velocity.x = mv.x * sp
 	velocity.z = mv.y * sp
@@ -345,6 +367,21 @@ func _physics_process(dt: float) -> void:
 	if hv.length() > 0.05: mdir = wrapf(atan2(hv.x, hv.y) - yaw, -PI, PI)
 	air_t = 0.0 if is_on_floor() else air_t + dt
 	if global_position.y < -30: revive(Vector3(0, 5, 0))
+
+# deux camps : un robot qui n avance plus vers son but s écarte franchement pendant 2 s
+func _degage(dt: float) -> void:
+	if _butin_t < 0.0: _butin_t = minf(0.0, _butin_t + dt)
+	_repere_t += dt
+	if _repere_t < 2.0: return
+	_repere_t = 0.0
+	var loin := Vector2(wx - global_position.x, wz - global_position.z).length() > 4.0
+	if loin and (target == null or duel.fonce(self)) and global_position.distance_to(_repere) < 1.5:
+		var a := randf() * TAU
+		wx = clampf(global_position.x + cos(a) * 12.0, -165, 165)
+		wz = clampf(global_position.z + sin(a) * 12.0, -165, 165)
+		cap_t = 1.8
+		if is_on_floor(): velocity.y = 8.5
+	_repere = global_position
 
 # sortie du module de départ : attend la porte, puis marche jusqu au point de sortie
 func leave_module(pt: Vector3, wait: float) -> void:

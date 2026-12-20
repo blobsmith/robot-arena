@@ -156,6 +156,7 @@ var charging_t := 0.0      # > 0 : on est à une borne de recharge
 var _regen := 0.0
 
 func damage(dmg: int, att: Fighter, head: bool) -> void:
+	if att != self and allied(att): return
 	dmg = maxi(1, roundi(dmg * Settings.diff(Settings.DMG_TAKEN)))   # difficulté
 	calm_t = 0.0
 	super(dmg, att, head)
@@ -321,6 +322,7 @@ func _physics_process(dt: float) -> void:
 	if S.auto_run and mag > 0.9 and my < -0.5 and not crouch: sprint = true
 	if mag < 0.2: sprint = false
 	var fwd := -my >= mag * 0.7
+	if has_flag: sprint = false        # le drapeau est encombrant
 	var sprinting := sprint and fwd and not aiming and not (not building and _act("fire") and gunh)
 	if Input.is_action_just_pressed("crouch"):
 		crouch = not crouch

@@ -41,6 +41,9 @@ var console_pt: Vector3
 var soute_pt: Vector3
 var lid: Node3D
 var keypad: Keypad
+var titre := "Mission accomplie"      # fin de la cinématique
+var apres := Callable()               # autre mode : ce qui suit la cinématique (écran des scores)
+var actif := true     # faux dans les autres modes : la fusée et le bunker ne sont plus que du décor
 var _mats := {}
 var _box_t := 0.0
 var vault_holo: Dictionary
@@ -534,6 +537,9 @@ func _process(dt: float) -> void:
 	if cin_t >= 0.0:
 		_cinematic(dt)
 		return
+	if not actif:
+		_holo_anim(dt)
+		return
 	var pp := player.global_position
 	if buggy: rover_pt = buggy.global_position + Vector3.UP
 	if knows_a and buggy: buggy.holo.reveler()
@@ -635,6 +641,18 @@ func _drop() -> void:
 	box.global_position = Vector3(p.x, mars.ground_y(p.x, p.z) + 0.35, p.z)
 	beacon.visible = true
 	announce("La boîte est tombée ! Va la chercher (colonne bleue)")
+
+# autre mode de jeu : le décor reste, la mission et le rover disparaissent
+func mettre_de_cote() -> void:
+	actif = false
+	remove_from_group("endgame")
+	prompt = ""
+	beacon.visible = false
+	_show_box(false)
+	if buggy:
+		buggy.remove_from_group("vehicles")
+		buggy.queue_free()
+		buggy = null
 
 # objectifs pour le HUD : [texte, fait]
 func objectives() -> Array:
@@ -857,6 +875,11 @@ func _cinematic(dt: float) -> void:
 		for fm in _flames: fm.set_shader_parameter("longueur", _jet_len())
 		if _ignited: _smoke(dt, h0)
 	_ov.queue_redraw()
+	if apres.is_valid():
+		if t >= END_AT + 2.8 or (t > 6.0 and Input.is_action_just_pressed("jump")):
+			set_process(false)
+			apres.call()
+		return
 	if t >= END_AT + 2.5 and Input.is_action_just_pressed("jump"):
 		get_tree().reload_current_scene()
 
@@ -1046,11 +1069,13 @@ class _Overlay extends Control:
 		var fade := 0.0
 		fade = maxf(fade, clampf((t - END_AT + 1.2) / 2.0, 0.0, 1.0))
 		if fade > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(0, 0, 0, clampf(fade, 0.0, 1.0)))
+		if eg.apres.is_valid() and t > 6.0 and t < END_AT: Ui.aides(self, Vector2(S.x - 40, S.y - bar * 0.5), [["jump", "passer"]], 20, 1.0, 1)
 		if t > END_AT:
 			var a := clampf((t - END_AT) / 1.0, 0.0, 1.0)
 			var y := S.y * 0.46
-			Ui.txt(self, Vector2(S.x / 2, y), "Mission accomplie", 104, Color(Ui.CLAIR, a), 0, true)
+			Ui.txt(self, Vector2(S.x / 2, y), eg.titre, 104, Color(Ui.CLAIR, a), 0, true)
 			var l := 330.0 * smoothstep(0.0, 1.0, (t - END_AT) / 1.2)
 			draw_line(Vector2(S.x / 2 - l, y + 30), Vector2(S.x / 2 + l, y + 30), Color(Ui.ORANGE, a), 4.0)
+			if eg.apres.is_valid(): return
 			Ui.txt(self, Vector2(S.x / 2, y + 74), "La fusée a quitté " + ("la Lune" if Mars.lune() else "Mars") + " avec la boîte à bord", 26, Color(Ui.CLAIR, 0.8 * a), 0)
 			if t > END_AT + 2.5: Ui.aides(self, Vector2(S.x / 2, y + 150), [["jump", "rejouer"]], 22, 1.0, 0)

@@ -14,6 +14,7 @@ var player: Player
 var cold: Cold
 var modules: Array = []
 var endgame: Endgame = null
+var duel: Duel = null
 var img: Image
 var tex: ImageTexture
 var big := false
@@ -66,7 +67,7 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("map"): big = not big
 	for f in get_tree().get_nodes_in_group("fighters"):
 		var fi := f as Fighter
-		if fi == player or not fi.alive: continue
+		if fi == player or not fi.alive or player.allied(fi): continue
 		if fi.fire_t > 0.3 and fi.global_position.distance_to(player.global_position) < SEEN_R: seen[fi] = SEEN
 	for f in seen.keys():
 		seen[f] -= dt
@@ -114,10 +115,26 @@ func _draw() -> void:
 			Ui.txt(self, Vector2(x + 36, y + 7), o[0], 20, Ui.CLAIR if on else (Color(Ui.VERT, 0.9) if fait else Color(Ui.GRIS, 0.8)))
 			y += 38
 		y += 34
+	if duel:
+		var cp := duel as Capture
+		Ui.txt(self, Vector2(x, y), "Drapeau" if cp else "Élimination", 44, Ui.CLAIR, -1, true)
+		Ui.txt(self, Vector2(x, y + 30), "Vole, plante à la navette, tiens la zone" if cp else "Le premier camp à %d gagne" % Settings.but, 19, Ui.GRIS)
+		y += 76
+		for c: int in [Duel.NOUS, Duel.EUX]:
+			Ui.txt(self, Vector2(x, y), ("Ton camp" if c == Duel.NOUS else "Adversaires") + ("" if cp else "  " + str(duel.score[c])), 24, Duel.couleur(c), -1, true)
+			y += 30
+			for e: Array in duel.tableau(c):
+				Ui.txt(self, Vector2(x + 14, y), e[0], 18, Ui.ORANGE if e[3] else Color(Ui.CLAIR, 0.85))
+				Ui.txt(self, Vector2(x + 330, y), "%d / %d" % [e[1], e[2]], 18, Color(Ui.CLAIR, 0.7), 1)
+				y += 26
+			y += 18
+		y += 16
 	Ui.txt(self, Vector2(x, y), "Légende", 26, Ui.CLAIR, -1, true)
 	y += 34
 	var l := [["joueur", "Toi", Ui.CLAIR], ["losange", "Objectif", Ui.ORANGE], ["module", "Module de départ", Ui.CLAIR], ["ennemi", "Robot qui tire", Ui.ROUGE],
 		["tourelle", "Tourelle", Ui.ROUGE], ["drone", "Drone", Color(0.8, 0.5, 1.0)]]
+	if duel: l = [["joueur", "Toi", Ui.CLAIR], ["ennemi", "Allié", Ui.GLACE], ["ennemi", "Adversaire qui tire", Ui.ROUGE],
+		["module", "Ton camp", Ui.GLACE], ["module", "Camp adverse", Ui.ROUGE]]
 	if cold and Settings.has_night(): l.append(["refuge", "Refuge chaud", Ui.ORANGE])
 	for i in l.size():
 		var c := Vector2(x + 12 + (i % 2) * 190, y + (i / 2) * 34)
@@ -151,7 +168,7 @@ func _signe(c: CanvasItem, n: String, p: Vector2, col: Color, ang: float) -> voi
 
 # tout ce qui est sur la carte (coordonnées locales de _zone)
 func _contenu() -> void:
-	if player == null: return
+	if player == null or _zone.size.x <= 0.0: return
 	var z := _zone
 	var R := Rect2(Vector2.ZERO, z.size)
 	var sc := R.size.x / (_half * 2.0)
@@ -189,7 +206,7 @@ func _contenu() -> void:
 		if md.dome.active():
 			z.draw_circle(p, md.dome.R * sc, Color(Ui.GLACE, 0.25))
 			z.draw_arc(p, md.dome.R * sc, 0, TAU, 32, Color(Ui.GLACE, 0.8), 1.5, true)
-		_signe(z, "module", p, Ui.CLAIR, 0.0)
+		_signe(z, "module", p, Duel.couleur(md.camp) if md.camp != 0 else Ui.CLAIR, 0.0)
 	for n in get_tree().get_nodes_in_group("turrets"):
 		var tu := n as Turret
 		var p: Vector2 = to.call(tu.global_position)
@@ -199,6 +216,11 @@ func _contenu() -> void:
 		if dr.state == Drone.DEAD: continue
 		var p: Vector2 = to.call(dr.global_position)
 		if dans.call(p, 8): _signe(z, "drone", p, Color(0.8, 0.5, 1.0), 0.0)
+	if duel:
+		for f: Fighter in duel.stats:
+			if f == player or f.team != Duel.NOUS or not f.alive: continue
+			var p: Vector2 = to.call(f.global_position)
+			if dans.call(p, 8): _signe(z, "ennemi", p, Ui.GLACE, 0.0)
 	# ennemis repérés parce qu ils tirent
 	for f in seen:
 		var p: Vector2 = to.call((f as Fighter).global_position)
@@ -210,8 +232,9 @@ func _contenu() -> void:
 		for zn: Array in Mars.ZONES:
 			Ui.txt(z, to.call(Vector3(zn[1].x, 0, zn[1].y)) + Vector2(0, 30 - float(zn[2]) * sc), zn[0], 22, Color(Ui.CLAIR, 0.9), 0, true, true)
 	# objectifs : celui en cours bat et reste au bord de la mini-carte
-	if endgame:
-		for mk: Array in endgame.markers():
+	var src: Node = endgame if endgame else (duel as Capture)
+	if src:
+		for mk: Array in src.markers():
 			var p: Vector2 = to.call(mk[0])
 			var cur: bool = mk[3]
 			if not dans.call(p, -8):

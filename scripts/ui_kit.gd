@@ -75,19 +75,20 @@ static func _seg(c: CanvasItem, x: float, w: float, r: Rect2, pen: float, col: C
 const TOUCHES := {"use": ["carre", "R"], "jump": ["croix", "Espace"], "ok": ["croix", "Entrée"], "back": ["rond", "Échap"],
 	"build": ["rond", "B"], "fire": ["R2", "Clic"], "aim": ["L2", "Clic droit"], "next": ["R1", "E"], "prev": ["L1", "A"],
 	"map": ["Créer", "M"], "pause": ["Options", "Échap"], "sprint": ["L3", "Maj"], "crouch": ["R3", "Ctrl"], "move": ["Stick G", "ZQSD"],
-	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "reset": ["▼", "X"],
+	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "reset": ["▼", "X"], "diff": ["triangle", "F"], "but": ["carre", "R"],
 	"wall": ["R2", "Clic"], "ramp": ["L2", "Clic droit"], "floor": ["R1", "E"], "cone": ["L1", "A"]}
 
 # dessine le bouton, p = milieu du bord gauche ; renvoie sa largeur
 static func touche(c: CanvasItem, p: Vector2, action: String, h := 28.0, a := 1.0) -> float:
 	var n: String = TOUCHES[action][0 if manette else 1]
 	var col := Color(CLAIR, a)
-	if n in ["carre", "croix", "rond"]:
+	if n in ["carre", "croix", "rond", "triangle"]:
 		var m := p + Vector2(h / 2, 0)
 		c.draw_circle(m, h / 2, Color(ENCRE, 0.9 * a))
 		c.draw_arc(m, h / 2 - 1, 0, TAU, 32, Color(CLAIR, 0.55 * a), 1.5, true)
 		var s := h * 0.2
 		if n == "carre": c.draw_rect(Rect2(m - Vector2(s, s), Vector2(s, s) * 2), col, false, 2.0)
+		elif n == "triangle": c.draw_polyline(PackedVector2Array([m + Vector2(0, -s * 1.25), m + Vector2(s * 1.2, s * 0.8), m + Vector2(-s * 1.2, s * 0.8), m + Vector2(0, -s * 1.25)]), col, 2.0, true)
 		elif n == "rond": c.draw_arc(m, s * 1.15, 0, TAU, 24, col, 2.0, true)
 		else:
 			c.draw_line(m - Vector2(s, s), m + Vector2(s, s), col, 2.2, true)
@@ -124,7 +125,7 @@ static func aides(c: CanvasItem, p: Vector2, l: Array, t := 17, a := 1.0, al := 
 
 static func larg_touche(action: String, h: float) -> float:
 	var n: String = TOUCHES[action][0 if manette else 1]
-	if n in ["carre", "croix", "rond"]: return h
+	if n in ["carre", "croix", "rond", "triangle"]: return h
 	if n.contains("▲") or n.contains("◀") or n == "▼": return h * 1.55 if n.length() > 1 else h
 	return maxf(h, larg(n, int(h * 0.56), true) + h * 0.6)
 

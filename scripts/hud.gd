@@ -9,6 +9,8 @@ var player: Player
 var cold: Cold
 var carte: MapUI = null
 var endgame: Endgame = null
+var duel: Duel = null
+var feed_col := Ui.GRIS     # couleur du camp pour la prochaine ligne du fil
 var center_msg := ""        # message au centre (élimination, ouverture du sas)
 var event_msg := ""
 var event_t := 0.0
@@ -84,7 +86,8 @@ func show_zone(n: String) -> void:
 	zone_t = 3.5
 
 func add_feed(txt: String) -> void:
-	feed.push_front([txt, 6.0, 0.0])
+	feed.push_front([txt, 6.0, 0.0, feed_col])
+	feed_col = Ui.GRIS
 	if feed.size() > 5: feed.pop_back()
 
 func _process(dt: float) -> void:
@@ -130,6 +133,10 @@ func _draw() -> void:
 	if player.building: _construction(S)
 	else: _armes(S)
 	_mission(S)
+	if duel:
+		_allies(S)
+		if duel is Capture: _drapeaux(S, duel)
+		else: _score(S)
 	_fil()
 	_annonces(S)
 	_action(S)
@@ -328,6 +335,93 @@ func _degats() -> void:
 		draw_set_transform(Vector2.ZERO)
 		if n.mort: Ui.txt(self, p + Vector2(0, 22), "Détruit", 18, Color(Ui.CLAIR, a), 0, true, true)
 
+# --- élimination : score des deux camps, en haut au centre
+var _pts := [0, 0]
+var _saut_pts := [0.0, 0.0]
+func _score(S: Vector2) -> void:
+	var cx := S.x / 2
+	var y := 22.0
+	var w := 236.0
+	for i in 2:
+		var c := Duel.NOUS if i == 0 else Duel.EUX
+		var p: int = duel.score[c]
+		if p != _pts[i]:
+			_pts[i] = p
+			_saut_pts[i] = 1.0
+		_saut_pts[i] = maxf(0.0, _saut_pts[i] - get_process_delta_time() * 3.0)
+		var sg := -1.0 if i == 0 else 1.0
+		var r := Rect2(cx - 38 - w if i == 0 else cx + 38, y, w, 60)
+		var col := Duel.couleur(c)
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.7).lerp(Color(col, 0.6), _saut_pts[i] * 0.7))
+		var ext := r.position.x + 16 if i == 0 else r.end.x - 16
+		Ui.txt(self, Vector2(ext, y + 29), "Ton camp" if i == 0 else "Adversaires", 18, Color(Ui.CLAIR, 0.85), -1 if i == 0 else 1)
+		Ui.txt(self, Vector2(cx + sg * 54, y + 43), str(p), 46, col, 1 if i == 0 else -1, true)
+		# jauge : part du bord et avance vers le centre
+		var lw := w - 92
+		var k := clampf(float(p) / Settings.but, 0.0, 1.0)
+		var bx := ext if i == 0 else ext - lw
+		draw_rect(Rect2(bx, y + 42, lw, 5), Color(1, 1, 1, 0.14))
+		draw_rect(Rect2(bx if i == 0 else bx + lw * (1.0 - k), y + 42, lw * k, 5), col)
+	Ui.plaque(self, Rect2(cx - 32, y, 64, 60), Color(Ui.ENCRE, 0.82))
+	Ui.txt(self, Vector2(cx, y + 23), "But", 15, Ui.GRIS, 0)
+	Ui.txt(self, Vector2(cx, y + 49), str(Settings.but), 28, Ui.CLAIR, 0, true)
+
+# --- élimination : une flèche bleue au-dessus des alliés, même derrière un mur
+func _allies(S: Vector2) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	for f: Fighter in duel.stats:
+		if f == player or f.team != Duel.NOUS or not f.alive: continue
+		var p := f.global_position + Vector3.UP * (f.h + 0.55)
+		if cam.is_position_behind(p): continue
+		var sp := cam.unproject_position(p)
+		var a := clampf((sp.distance_to(S / 2) - 20.0) / 80.0, 0.25, 0.95)
+		Ui.fleche(self, sp, Vector2.DOWN, 9.0, Color(Ui.ENCRE, 0.7 * a))
+		Ui.fleche(self, sp, Vector2.DOWN, 6.5, Color(Ui.GLACE, a))
+		var d := f.global_position.distance_to(player.global_position)
+		if d > 15.0: Ui.txt(self, sp - Vector2(0, 13), "%d m" % roundi(d), 15, Color(Ui.CLAIR, 0.8 * a), 0, true, true)
+
+# --- drapeau : état des deux drapeaux, puis décompte du décollage ; objectif en cours sous la mini-carte
+func _drapeaux(S: Vector2, cp: Capture) -> void:
+	var cx := S.x / 2
+	var y := 22.0
+	if cp.tenant == 0:
+		var w := 250.0
+		for i in 2:
+			var c := Duel.NOUS if i == 0 else Duel.EUX
+			var col := Duel.couleur(c)
+			var r := Rect2(cx - 6 - w if i == 0 else cx + 6, y, w, 60)
+			var parti: bool = cp.drapeaux[c].etat != Drapeau.BASE
+			Ui.plaque(self, r, Color(Ui.ENCRE, 0.7).lerp(Color(col, 0.55), (0.35 + 0.25 * sin(t * 6.0)) if parti else 0.0))
+			var m := Vector2(r.position.x + 26, r.position.y + 14)      # petit fanion
+			draw_line(m, m + Vector2(0, 33), Ui.CLAIR, 2.5)
+			draw_colored_polygon(PackedVector2Array([m + Vector2(2, 0), m + Vector2(27, 8), m + Vector2(2, 17)]), col)
+			Ui.txt(self, r.position + Vector2(66, 26), "Ton drapeau" if i == 0 else "Drapeau adverse", 17, Color(Ui.CLAIR, 0.85))
+			Ui.txt(self, r.position + Vector2(66, 49), cp.statut(c), 22, Ui.CLAIR if parti else col, -1, true)
+	else:
+		var col := Duel.couleur(cp.tenant)
+		var w := 440.0
+		var r := Rect2(cx - w / 2, y, w, 74)
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.74))
+		draw_rect(Rect2(r.position + Vector2(0, 12), Vector2(5, 62)), col)
+		var s := ceili(maxf(0.0, cp.compte))
+		Ui.txt(self, Vector2(r.position.x + 24, y + 54), "%d:%02d" % [s / 60, s % 60], 50, col, -1, true)
+		Ui.txt(self, Vector2(r.position.x + 140, y + 26), "Décollage", 16, Ui.GRIS)
+		Ui.txt(self, Vector2(r.position.x + 140, y + 49), cp.statut_zone(), 19, Ui.CLAIR)
+		var b := Rect2(r.position.x + 140, y + 58, w - 160, 5)
+		draw_rect(b, Color(1, 1, 1, 0.14))
+		draw_rect(Rect2(b.position, Vector2(b.size.x * clampf(1.0 - cp.compte / Capture.DUREE, 0.0, 1.0), 5)), col)
+		if cp.prise > 0.0: draw_rect(Rect2(b.position, Vector2(b.size.x * cp.prise, 5)), Duel.couleur(Capture.autre(cp.tenant)))
+	# objectif
+	var x := S.x - Ui.MARGE
+	y = MINI_BAS + 14
+	var lignes := _coupe(cp.objectif(), 24, 330.0)
+	var lw := 102.0
+	for l in lignes: lw = maxf(lw, Ui.larg(l, 24, true))
+	Ui.plaque(self, Rect2(x - lw - 18, y - 14, lw + 22, 60 + (lignes.size() - 1) * 26), Color(Ui.ENCRE, 0.62))
+	for i in 3: draw_rect(Rect2(x - 10 - (3 - i) * 34.0 + 4, y, 30, 5), Ui.VERT if i < cp.etape() else (Ui.ORANGE if i == cp.etape() else Color(1, 1, 1, 0.28)))
+	for i in lignes.size(): Ui.txt(self, Vector2(x - 10, y + 34 + i * 26), lignes[i], 24, Ui.CLAIR, 1, true)
+
 # --- mission : avancement et objectif en cours (la liste complète est sur la grande carte)
 func _mission(S: Vector2) -> void:
 	if endgame == null: return
@@ -368,12 +462,13 @@ func _coupe(s: String, fs: int, w: float) -> PackedStringArray:
 
 # --- repères de mission dans le décor ; au bord de l écran avec une flèche quand ils sont hors champ
 func _reperes(S: Vector2) -> void:
-	if endgame == null or not player.alive: return
+	var src: Node = endgame if endgame else (duel as Capture)
+	if src == null or not player.alive: return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
 	var c := S / 2
 	var ray := Vector2(S.x / 2 - 150, S.y / 2 - 150)     # ellipse qui évite les coins occupés
-	for wp: Array in endgame.waypoints():
+	for wp: Array in src.waypoints():
 		var p: Vector3 = wp[0] + Vector3.UP * 1.2
 		var col: Color = wp[1]
 		var dist := str(roundi(player.global_position.distance_to(wp[0]))) + " m"
@@ -417,7 +512,7 @@ func _fil() -> void:
 		var moi := s.begins_with("Tu ") or s.ends_with(" toi")
 		var r := Rect2(Ui.MARGE - (1.0 - gl) * 60.0, Ui.MARGE + i * 38, Ui.larg(s, 18) + 34, 32)
 		Ui.plaque(self, r, Color(Ui.ENCRE, 0.62 * a * gl), 8.0)
-		draw_rect(Rect2(r.position + Vector2(0, 8), Vector2(4, 24)), Color(Ui.ORANGE if moi else Ui.GRIS, a * gl * (1.0 if moi else 0.5)))
+		draw_rect(Rect2(r.position + Vector2(0, 8), Vector2(4, 24)), Color(Ui.ORANGE if moi else f[3], a * gl * (0.5 if f[3] == Ui.GRIS and not moi else 1.0)))
 		Ui.txt(self, r.position + Vector2(17, 22), s, 18, Color(Ui.CLAIR, a * gl * (1.0 if moi else 0.8)))
 
 # --- nom de la zone, annonces, message central

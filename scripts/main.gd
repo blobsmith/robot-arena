@@ -14,6 +14,7 @@ var cur_zone := ""
 var env: Dictionary
 var cold: Cold
 var modules: Array[SpawnModule] = []
+var duel: Duel = null      # mode élimination (null : mission)
 
 func gy(x: float, z: float) -> float:
 	return mars.ground_y(x, z) if mars else 0.0
@@ -190,7 +191,36 @@ func _ready() -> void:
 	if args.has("jumps"): player.auto_jumps = Array(args["jumps"].split(",")).map(func(x): return float(x))   # test : --jumps=3,3.4
 	if args.has("pitch"): player.pitch = float(args["pitch"])
 	# menu de départ (difficulté) : jeu en pause derrière ; sauté pendant les tests automatiques (--shot) sauf --menu
-	if not args.has("shot") or args.has("menu"): _open_menu.call_deferred()
+	if Settings.rejouer:
+		Settings.rejouer = false
+		player.apply_perso(Settings.perso)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_start_mode.call_deferred()
+	elif not args.has("shot") or args.has("menu"): _open_menu.call_deferred()
+	else: _start_mode.call_deferred()
+
+# met en place le mode choisi ; la mission est déjà prête
+func _start_mode() -> void:
+	if Settings.mode > 0 and duel == null and modules.size():
+		duel = Capture.new(self) if Settings.mode == 2 else Duel.new(self)
+		add_child(duel)
+
+func _open_fin() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	get_tree().paused = true
+	_hide_ui(layer)
+	var m := FinDuel.new()
+	m.duel = duel
+	layer.add_child(m)
+	var repart := func(encore: bool) -> void:
+		Settings.rejouer = encore
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	m.rejouer.connect(repart.bind(true))
+	m.to_menu.connect(repart.bind(false))
 
 func _open_menu() -> void:
 	var layer := CanvasLayer.new()
@@ -204,6 +234,7 @@ func _open_menu() -> void:
 	var shown := _hide_ui(layer)
 	m.started.connect(func() -> void:
 		player.apply_perso(Settings.perso)
+		_start_mode()
 		_close_menu(layer, shown))
 	if args.has("menu") and args.has("shot"):   # test : capture du menu
 		var t := get_tree().create_timer(float(args.get("secs", "4")), true)
@@ -231,7 +262,7 @@ func _close_menu(menu: CanvasLayer, shown: Array) -> void:
 
 # ---------------- menu pause (Options / Échap)
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("pause") and not get_tree().paused:
+	if e.is_action_pressed("pause") and not get_tree().paused and not (duel and duel.fini):
 		get_viewport().set_input_as_handled()
 		_open_pause()
 
@@ -341,6 +372,9 @@ func _spawn_in(f: Fighter, wait: float) -> void:
 		for m in modules: if m.free_for_spawn(): free.append(m)
 	if free.is_empty(): return
 	var m: SpawnModule = free[randi() % free.size()]
+	if duel:
+		m = duel.module(f)
+		if m == null: return      # tous pris : il est déjà devant l un d eux
 	if args.has("module") and f == player: m = modules[int(args["module"]) % modules.size()]   # test : --module=N
 	if args.has("botmodule") and f is Bot and not modules[int(args["botmodule"])].dome.active(): m = modules[int(args["botmodule"])]   # test
 	m.occupy(f, wait)
@@ -365,6 +399,8 @@ func _on_drone_destroyed(by: Fighter, dr: Drone) -> void:
 	if is_instance_valid(dr): dr.revive()
 
 func _feed(by: Fighter, v: Fighter) -> void:
+	if duel: duel.elimine(by, v)
+	ui.feed_col = Duel.couleur(by.team) if duel and by else Ui.GRIS
 	print("FEED ", (by.fname if by else "-"), " -> ", v.fname, " t=", Time.get_ticks_msec() / 1000)
 	var who := "Tu" if v == player else v.fname
 	if by and by != v:
@@ -382,21 +418,22 @@ func _feed(by: Fighter, v: Fighter) -> void:
 
 func _on_bot_died(by: Fighter, b: Bot) -> void:
 	_feed(by, b)
-	await get_tree().create_timer(6.0, false).timeout
+	await get_tree().create_timer(duel.retour if duel else 6.0, false).timeout
 	if not is_instance_valid(b): return
-	b.revive(_far_spot())
+	b.revive(duel.abri(b) if duel else _far_spot())
 	if modules.size() and not args.has("near"): _spawn_in(b, RESPAWN_WAIT)
 
 func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
 	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par une tourelle" if player.last_cause == "tourelle" else ""))))
-	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition dans un instant"
-	await get_tree().create_timer(3.5, false).timeout
+	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition dans " + ("%d secondes" % roundi(duel.retour) if duel else "un instant")
+	await get_tree().create_timer(duel.retour if duel else 3.5, false).timeout
 	ui.center_msg = ""
 	var rp := Vector3(0, gy(0, 0) + 0.5, 0)
 	if cold and cold.refuges.size():
 		var r: Dictionary = cold.refuges[randi() % cold.refuges.size()]
 		rp = r.pos + Vector3(2, 1, 2)
+	if duel: rp = duel.abri(player)
 	player.revive(rp)
 	player.frost = 0.0
 	if modules.size(): _spawn_in(player, RESPAWN_WAIT)
