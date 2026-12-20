@@ -1,6 +1,6 @@
 class_name Buggy
 extends CharacterBody3D
-# Rover 08 autonome : 8 roues, poste ouvert à quatre sièges, module cargo, écran qui affiche le code du coffre.
+# Rover 08 autonome : 8 roues, poste ouvert à quatre sièges, module cargo, hologramme qui montre le code du coffre.
 # □ / R à côté : on monte, il roule tout seul jusqu'au Bunker 7 ; □ / R (ou sauter) pendant le trajet : on descend.
 # On peut l'abîmer : il fume, prend feu (et brûle de plus en plus), puis explose et reste en épave.
 # Repère local : avant = +Z.
@@ -12,6 +12,7 @@ const WHEEL_R := 0.825
 const AXLE := 3.45        # du centre aux essieux extrêmes
 const HALF := 4.7         # demi-longueur
 const CABIN := Vector3(0, 0, 2.3)   # milieu du poste de conduite
+const HOLO := Vector3(0, 3.42, -1.2)   # projecteur, sur le toit du module cargo
 const REACH := 4.0        # distance au poste de conduite pour monter
 
 var hp := HP
@@ -33,7 +34,7 @@ var hull: Array[CollisionShape3D] = []   # boîtes qui penchent avec la caisse
 var _own := {}
 var mats: Array[StandardMaterial3D] = []
 var fire: Node3D
-var holo: Label3D
+var holo: HoloCode
 var engine: AudioStreamPlayer3D
 var lights: Array[SpotLight3D] = []
 
@@ -153,33 +154,10 @@ func _ready() -> void:
 		sl.light_color = Color("fff2d0")
 		body.add_child(sl)
 		lights.append(sl)
-	# tableau de bord devant les sièges : écran incliné tourné vers le conducteur, avec le code du coffre
-	var dash := Node3D.new()
-	dash.position = Vector3(0, 2.62, 3.42)
-	dash.rotation.x = 0.55          # penché vers le conducteur
-	body.add_child(dash)
-	_box(dash, Vector3(1.1, 0.42, 0.08), dark, Vector3.ZERO)
-	_box(dash, Vector3(0.9, 0.34, 0.02), _mat(Color(0.05, 0.3, 0.45), 0.3, 0.0, 1.2), Vector3(0, 0, -0.06))
-	var cap := Label3D.new()
-	cap.text = "CODE DU COFFRE"
-	cap.font_size = 28
-	cap.pixel_size = 0.0035
-	cap.modulate = Color(0.6, 0.95, 1.0)
-	cap.outline_size = 0
-	cap.position = Vector3(0, 0.1, -0.075)
-	cap.rotation.y = PI
-	dash.add_child(cap)
-	holo = Label3D.new()
-	holo.font_size = 64
-	holo.pixel_size = 0.0035
-	holo.modulate = Color(0.75, 1.0, 1.0)
-	holo.outline_size = 6
-	holo.outline_modulate = Color(0.1, 0.6, 1.0, 0.8)
-	holo.position = Vector3(0, -0.045, -0.075)
-	holo.rotation.y = PI
-	dash.add_child(holo)
-	for s: float in [-1.0, 1.0]:   # voyants
-		_box(dash, Vector3(0.08, 0.08, 0.02), _mat(Color(0.3, 1.0, 0.5) if s < 0 else Color(1.0, 0.6, 0.2), 0.3, 0.0, 3.0), Vector3(s * 0.5, 0.0, -0.05))
+	# code du coffre : hologramme projeté depuis le toit du module
+	holo = HoloCode.new()
+	holo.position = HOLO
+	body.add_child(holo)
 	for mi in body.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).layers = 2
 	set_code(code)
@@ -187,7 +165,7 @@ func _ready() -> void:
 
 func set_code(c: String) -> void:
 	code = c
-	if holo: holo.text = c
+	if holo: holo.set_code(c)
 
 # ---------------- montée / descente
 func can_ride(p: Player) -> bool:
@@ -241,6 +219,7 @@ func label() -> String:
 # ---------------- conduite automatique
 func _physics_process(dt: float) -> void:
 	if rider and (not is_instance_valid(rider) or not rider.alive): dismount()
+	holo.allume = rider == null and not dead      # replié pendant le trajet : il cacherait la route
 	var drive := rider != null and not dead and not arrived and wp < route.size()
 	var want := Vector3.ZERO
 	if drive:
@@ -383,7 +362,7 @@ func _explode() -> void:
 		m.albedo_color = m.albedo_color.darkened(0.8)
 		m.emission_energy_multiplier *= 0.15
 	for l in lights: l.light_energy = 0.0
-	if holo: holo.modulate = Color(0.25, 0.3, 0.32)
+	if holo: holo.allume = false
 	get_tree().create_timer(35.0, false).timeout.connect(func() -> void:
 		if fire:
 			Fx.extinguish(fire, 4.0)

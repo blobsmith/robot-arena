@@ -536,9 +536,10 @@ func _process(dt: float) -> void:
 		return
 	var pp := player.global_position
 	if buggy: rover_pt = buggy.global_position + Vector3.UP
+	if knows_a and buggy: buggy.holo.reveler()
 	if not knows_a and player.alive and pp.distance_to(rover_pt) < 7.5:
 		knows_a = true
-		announce("Code du coffre : " + code_a + " — monte dans le rover (□ / R), il t emmène au Bunker 7")
+		announce("Code du coffre : " + code_a + " — monte dans le rover, il va au Bunker 7")
 		Sfx.ui("beep", -6.0, 1.6)
 	# la boîte (invisible) suit celui qui la porte et tombe s il est détruit
 	if carrier:
@@ -639,9 +640,9 @@ func _drop() -> void:
 func objectives() -> Array:
 	return [
 		["Code du coffre : " + code_a if knows_a else "Trouver le code (rover, Cratère Rouge)", knows_a],
-		["Ouvrir le coffre (Bunker 7, Mine de Fer)", vault_open],
+		["Ouvrir le coffre du Bunker 7" + (" : code " + code_a if knows_a else " (Mine de Fer)"), vault_open],   # le code reste lisible à l étape où on le tape
 		[_box_txt(), carrier == player or (took and carrier == null and not dropped)],
-		["Code à la console de la fusée", hatch_open],
+		["Console de la fusée" + (" : code " + code_b if carrier == player else " : saisir le code"), hatch_open],
 		["Mettre la boîte dans la soute", done]]
 
 func _box_txt() -> String:
