@@ -87,6 +87,7 @@ func _update_ghost() -> void:
 	ghost.material_override = Build.ghost_mat(Build.can_build(p) and mats >= 10)
 
 func _ready() -> void:
+	humain = true
 	# perso choisi dans le menu de départ (robot blanc par défaut)
 	_set_def(Settings.perso)
 	super()
@@ -156,8 +157,8 @@ var charging_t := 0.0      # > 0 : on est à une borne de recharge
 var _regen := 0.0
 
 func damage(dmg: int, att: Fighter, head: bool) -> void:
-	if att != self and allied(att): return
-	dmg = maxi(1, roundi(dmg * Settings.diff(Settings.DMG_TAKEN)))   # difficulté
+	if (att != self and allied(att)) or Net.client(): return
+	if not (att and att.humain): dmg = maxi(1, roundi(dmg * Settings.diff(Settings.DMG_TAKEN)))   # difficulté (pas entre joueurs en ligne)
 	calm_t = 0.0
 	super(dmg, att, head)
 	_rumble(0.7, 0.5, 0.14)
@@ -192,7 +193,7 @@ func _act(a: String) -> bool:
 # (il faut alors une borne de recharge dans un bâtiment)
 func _shield_regen(dt: float) -> void:
 	calm_t += dt
-	if not alive or sh <= 0 or sh >= MAX_SH or calm_t < Settings.diff(Settings.REGEN_DELAY): return
+	if Net.client() or not alive or sh <= 0 or sh >= MAX_SH or calm_t < Settings.diff(Settings.REGEN_DELAY): return
 	_regen += Settings.diff(Settings.REGEN_RATE) * dt
 	var n := int(_regen)
 	if n > 0:
@@ -212,6 +213,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if frozen:
 		velocity = Vector3(0, velocity.y - GRAV * dt, 0)
+		spd = 0.0
+		mouse = Vector2.ZERO
+		aiming = false
 		move_and_slide()
 		return
 	# --- visée (stick droit + souris + flèches)

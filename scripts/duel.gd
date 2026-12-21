@@ -30,7 +30,7 @@ func _init(m: Node3D) -> void:
 func _ready() -> void:
 	_range_mission()
 	for m: SpawnModule in main.modules: m.vider()
-	_cotes()
+	_cotes(randf() < 0.5)
 	# équipes : on reprend les robots déjà créés, ceux qui restent sont retirés
 	var libres := []
 	for n in main.get_tree().get_nodes_in_group("fighters"):
@@ -51,10 +51,9 @@ func _ready() -> void:
 		f.global_position = abri(f)
 		main._spawn_in(f, main.START_WAIT)
 
-# de quel côté de la carte part chaque camp (au hasard)
-func _cotes() -> void:
+# de quel côté de la carte part chaque camp
+func _cotes(nous_ouest: bool) -> void:
 	var mods: Array = main.modules
-	var nous_ouest := randf() < 0.5
 	for c: int in [NOUS, EUX]:
 		camps[c] = []
 		for i: int in (OUEST if (c == NOUS) == nous_ouest else EST):
@@ -94,6 +93,10 @@ func module(f: Fighter) -> SpawnModule:
 			bd = d
 			best = m
 	return best
+
+# f vient d être placé (dans le module m, ou devant si m est null) ; sert au jeu en ligne
+func apparu(_f: Fighter, _m: SpawnModule, _attente: float) -> void:
+	pass
 
 # tous les modules du camp sont pris : on réapparaît devant l un d eux
 func abri(f: Fighter) -> Vector3:

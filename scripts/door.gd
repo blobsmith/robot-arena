@@ -89,6 +89,7 @@ func toggle() -> bool:
 		Sfx.at("beep", use_point(), -6.0, 0.6, 4.0)
 		return false
 	set_open(not is_open)
+	Net.dit("porte", [self, is_open])
 	return true
 
 func set_open(o: bool, instant := false) -> void:

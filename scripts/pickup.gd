@@ -7,17 +7,21 @@ extends Node3D
 const LIFE := 150.0        # disparaît au bout de ce temps
 
 var item: Dictionary
+var oid := -1              # numéro dans une partie en ligne
+var pris_par: Fighter = null
 var t := 0.0
 var holder: Node3D
 var ring_mat: StandardMaterial3D
 var light: OmniLight3D
 
 static func spawn(parent: Node, it: Dictionary, pos: Vector3) -> Pickup:
+	if Net.client() and not Net.applique: return null      # en ligne, les objets viennent de l hôte
 	var p := Pickup.new()
 	p.item = it
 	parent.add_child(p)
 	p.global_position = pos
 	p._settle.call_deferred()
+	if Net.maitre(): Net.dit("objet_ne", [p])
 	return p
 
 func _ready() -> void:
@@ -73,7 +77,11 @@ func label() -> String:
 
 # prise par un combattant : s'il avait déjà 2 armes, celle qu'il tenait reste ici à la place
 func collect(f: Fighter) -> void:
+	if Net.client():
+		Net.dit("veut", [self])
+		return
 	var old = f.take_weapon(item)
+	Net.dit("pris", [self, f, item, old])
 	Sfx.at("reload", global_position + Vector3.UP, -4.0, 1.3, 4.0)
 	if old == null:
 		queue_free()
@@ -86,4 +94,4 @@ func _process(dt: float) -> void:
 	t += dt
 	holder.rotation.y += dt * 1.6
 	holder.position.y = 0.75 + sin(t * 2.4) * 0.08
-	if t > LIFE: queue_free()
+	if t > LIFE and not Net.client(): queue_free()

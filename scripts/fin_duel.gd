@@ -40,6 +40,7 @@ func _choix(i: int) -> void:
 
 func _ok() -> void:
 	if t < 0.8: return      # l appui du combat ne doit pas valider
+	if sel == 0 and Net.client(): return      # c est celui qui a créé la partie qui relance
 	_done = true
 	Sfx.ui("beep", -6.0, 1.5)
 	if sel == 0: rejouer.emit()
@@ -100,7 +101,8 @@ func _draw() -> void:
 		var r := Rect2(cx - 320 + i * 330, by, 310, 72)
 		_btn.append(r)
 		Ui.plaque(self, r, Ui.ORANGE if on else Color(1, 1, 1, 0.08), 14.0)
-		Ui.txt(self, r.get_center() + Vector2(0, 11), ITEMS[i], 32, Ui.ENCRE if on else Ui.CLAIR, 0, true)
+		var att := i == 0 and Net.client()
+		Ui.txt(self, r.get_center() + Vector2(0, 8 if att else 11), "En attente du créateur" if att else ITEMS[i], 22 if att else 32, Ui.ENCRE if on else Ui.CLAIR, 0, true)
 	Ui.aides(self, Vector2(cx, by + 106), [["lr", "choisir"], ["ok", "valider"]], 16, 1.0, 0)
 
 func _scores(cx: float, y: float) -> void:

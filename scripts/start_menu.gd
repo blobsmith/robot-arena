@@ -3,10 +3,12 @@ extends Control
 # Menu de départ : titre, mode de jeu, difficulté, graphismes, choix du perso (aperçu 3D qui tourne), bouton JOUER.
 # Le jeu est en pause derrière.
 # Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = mode, △ = difficulté, □ = éliminations, L1 R1 = graphismes, ✕ pour jouer.
+# ○ ou L = jouer en ligne (salon_menu.gd).
 # Clavier : ← → / Q D = perso, ↑ ↓ / Z S = mode, F = difficulté, R = éliminations, G = graphismes, Entrée ou Espace pour jouer.
 # Souris : clic sur ce qu on veut ; flèches ou aperçu = perso suivant.
 
 signal started
+signal en_ligne
 
 const INFO := [
 	"Moitié moins de dégâts, robots lents, toujours le jour",
@@ -27,6 +29,7 @@ var _quals: Array[Rect2] = []
 var t := 0.0
 var _rows: Array[Rect2] = []
 var _play := Rect2()
+var _net := Rect2()
 var _panel := Rect2()
 var _left := Rect2()
 var _right := Rect2()
@@ -209,10 +212,26 @@ func _qual(q: int) -> void:
 	Settings.set_quality(q)
 	Sfx.ui("beep", -10.0, 1.1 + q * 0.15)
 
-func _go() -> void:
+func _garde() -> void:
 	Settings.set_difficulty(sel)
 	Settings.set_mode(msel, bsel)
 	Settings.set_perso(psel)
+
+func _ligne() -> void:
+	_garde()
+	Sfx.ui("beep", -6.0, 1.4)
+	en_ligne.emit()
+
+# caché pendant le menu en ligne
+func actif(oui: bool) -> void:
+	visible = oui
+	set_process(oui)
+	set_process_input(oui)
+	_stick_x = false
+	_stick_y = false
+
+func _go() -> void:
+	_garde()
 	Sfx.ui("beep", -4.0, 1.6)
 	started.emit()
 
@@ -226,6 +245,7 @@ func _input(e: InputEvent) -> void:
 			KEY_G: _qual((qsel + 1) % 3)
 			KEY_F: _diff((sel + 1) % 3)
 			KEY_R: _but_suivant()
+			KEY_L: _ligne()
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _go()
 	elif e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
@@ -237,9 +257,11 @@ func _input(e: InputEvent) -> void:
 			JOY_BUTTON_RIGHT_SHOULDER: _qual(qsel + 1)
 			JOY_BUTTON_Y: _diff((sel + 1) % 3)
 			JOY_BUTTON_X: _but_suivant()
+			JOY_BUTTON_B: _ligne()
 			JOY_BUTTON_A: _go()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		if _play.has_point(e.position): _go()
+		elif _net.has_point(e.position): _ligne()
 		elif _left.has_point(e.position): _perso(-1)
 		elif _right.has_point(e.position) or _panel.has_point(e.position): _perso(1)
 		for i in _quals.size():
@@ -320,7 +342,11 @@ func _draw() -> void:
 		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
 		Ui.txt(self, r.get_center() + Vector2(0, 8), Settings.QUAL_NAMES[i], 23, Ui.CLAIR if on else Ui.GRIS, 0, true)
 	# ---- jouer
-	_play = Rect2(x, y + 74, w, 80)
+	_play = Rect2(x, y + 74, w - 232, 80)
+	_net = Rect2(x + w - 220, y + 74, 220, 80)
+	Ui.plaque(self, _net, Color(1, 1, 1, 0.13), 16.0)
+	Ui.txt(self, _net.get_center() + Vector2(-20, 9), "En ligne", 28, Ui.CLAIR, 0, true)
+	Ui.touche(self, Vector2(_net.end.x - Ui.larg_touche("ligne", 28.0) - 16, _net.get_center().y), "ligne", 28.0)
 	Ui.plaque(self, _play, Ui.ORANGE.lerp(Color.WHITE, 0.10 + 0.10 * sin(t * 4.0)), 16.0)
 	Ui.txt(self, _play.get_center() + Vector2(0, 14), "Jouer", 44, Ui.ENCRE, 0, true)
 	Ui.touche(self, Vector2(_play.end.x - Ui.larg_touche("ok", 34.0) - 26, _play.get_center().y), "ok", 34.0)

@@ -114,6 +114,7 @@ func _draw() -> void:
 	Ui.voile(self, Rect2(560, 0, 160, S.y), 0.88, 0.0)
 	var x := 72.0
 	var y := (S.y - 520.0) / 2.0
+	if Net.actif(): Ui.txt(self, Vector2(x, y - 14), "En ligne, la partie continue", 20, Ui.ORANGE)
 	Ui.txt(self, Vector2(x - 2, y + 62), "Pause", 84, Ui.CLAIR, -1, true)
 	draw_rect(Rect2(x, y + 86, 96, 5), Ui.ORANGE)
 	y += 126
@@ -126,7 +127,7 @@ func _draw() -> void:
 		Ui.plaque(self, r, Color(Ui.ROUGE, 0.35) if warn else Color(1, 1, 1, 0.13 if on else 0.045))
 		if on: Ui.cadre(self, r, Ui.ROUGE if warn else Ui.ORANGE, 2.5)
 		var c := Ui.CLAIR if on else Ui.GRIS
-		Ui.txt(self, r.position + Vector2(22, 39), "La partie sera perdue, valide encore" if warn else ITEMS[i], 26, c, -1, true)
+		Ui.txt(self, r.position + Vector2(22, 39), ("Tu quittes la partie, valide encore" if Net.actif() else "La partie sera perdue, valide encore") if warn else ITEMS[i], 26, c, -1, true)
 		if i == 1 or i == 2:
 			var ax := _arrow_x(r)
 			var m := r.get_center().y

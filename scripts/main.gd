@@ -100,6 +100,8 @@ func _ready() -> void:
 			if modules.size() and not args.has("near"): _spawn_in(b, START_WAIT)
 			b.died.connect(_on_bot_died.bind(b))
 	player.died.connect(_on_player_died)
+	Net.partie_recue.connect(_on_partie)
+	Net.perdu.connect(_on_perdu)
 	# tourelles de défense fixes
 	if mars and not args.has("nobots") and not args.has("noturrets"):
 		for tp: Vector2 in TURRETS.slice(0, int(args.get("turrets", str(TURRETS.size())))):
@@ -196,14 +198,63 @@ func _ready() -> void:
 		player.apply_perso(Settings.perso)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_start_mode.call_deferred()
+	elif args.has("net") and not Net.essaye: _test_net.call_deferred()
 	elif not args.has("shot") or args.has("menu"): _open_menu.call_deferred()
 	else: _start_mode.call_deferred()
 
 # met en place le mode choisi ; la mission est déjà prête
 func _start_mode() -> void:
+	if Net.actif():
+		Settings.mode = 1
+		Settings.but = Net.but
 	if Settings.mode > 0 and duel == null and modules.size():
-		duel = Capture.new(self) if Settings.mode == 2 else Duel.new(self)
+		duel = DuelNet.new(self) if Net.actif() else (Capture.new(self) if Settings.mode == 2 else Duel.new(self))
 		add_child(duel)
+
+# ---------------- jeu en ligne
+var _menu: CanvasLayer = null
+var _menu_cache: Array = []
+
+# l hôte lance une partie : depuis le menu on y va tout de suite, sinon la scène repart de zéro
+func _on_partie() -> void:
+	if _menu and duel == null:
+		var m := _menu
+		_menu = null
+		player.apply_perso(Settings.perso)
+		_start_mode()
+		_close_menu(m, _menu_cache)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	Settings.rejouer = true
+	_recommence()
+
+# test : --net=hote[,nombre de joueurs] crée une partie et la lance quand tout le monde est là ; --net=CODE la rejoint
+func _test_net() -> void:
+	Net.essaye = true
+	var a: PackedStringArray = args["net"].split(",")
+	Net.ouvre("" if a[0] == "hote" else a[0])
+	while a[0] != "hote" and Net.etat != "partie":      # l autre jeu n est peut-être pas encore prêt
+		if Net.etat == "": Net.ouvre(a[0])
+		await get_tree().create_timer(0.5).timeout
+	if Net.hote:
+		while Net.joueurs.size() < (int(a[1]) if a.size() > 1 else 2): await get_tree().process_frame
+		Net.lance()
+
+func _on_perdu() -> void:
+	Settings.rejouer = false
+	_recommence()
+
+func _recommence() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+
+func _open_salon(menu: StartMenu, layer: CanvasLayer) -> void:
+	menu.actif(false)
+	var s := SalonMenu.new()
+	layer.add_child(s)
+	s.retour.connect(func() -> void:
+		s.queue_free()
+		menu.actif(true))
 
 func _open_fin() -> void:
 	var layer := CanvasLayer.new()
@@ -216,6 +267,10 @@ func _open_fin() -> void:
 	m.duel = duel
 	layer.add_child(m)
 	var repart := func(encore: bool) -> void:
+		if Net.actif() and encore:
+			Net.lance()      # l hôte relance pour tout le monde
+			return
+		if Net.actif(): Net.quitte()
 		Settings.rejouer = encore
 		get_tree().paused = false
 		get_tree().reload_current_scene()
@@ -232,7 +287,12 @@ func _open_menu() -> void:
 	get_tree().paused = true
 	# l interface du jeu (HUD, mini-carte, aide) est cachée tant que le menu est ouvert ; on ne réaffiche que ce qui était visible
 	var shown := _hide_ui(layer)
+	_menu = layer
+	_menu_cache = shown
+	m.en_ligne.connect(_open_salon.bind(m, layer))
+	if Net.avis != "": m.en_ligne.emit.call_deferred()      # partie interrompue : retour au menu en ligne, avec la raison
 	m.started.connect(func() -> void:
+		_menu = null
 		player.apply_perso(Settings.perso)
 		_start_mode()
 		_close_menu(layer, shown))
@@ -255,14 +315,19 @@ func _close_menu(menu: CanvasLayer, shown: Array) -> void:
 	for n in shown:
 		if is_instance_valid(n): n.visible = true
 	# on laisse passer l appui qui a fermé le menu : sinon ✕ ferait sauter le robot et le clic le ferait tirer
+	_en_pause = false
+	if Net.actif(): get_tree().paused = false
 	for i in 30:
 		await get_tree().process_frame
 		if i >= 3 and not Input.is_action_pressed("jump") and not Input.is_action_pressed("fire"): break
 	get_tree().paused = false
+	if Net.actif(): player.frozen = false
+
+var _en_pause := false
 
 # ---------------- menu pause (Options / Échap)
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("pause") and not get_tree().paused and not (duel and duel.fini):
+	if e.is_action_pressed("pause") and not get_tree().paused and not _en_pause and not (duel and duel.fini):
 		get_viewport().set_input_as_handled()
 		_open_pause()
 
@@ -272,7 +337,9 @@ func _open_pause() -> void:
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
 	var mouse := Input.mouse_mode
-	get_tree().paused = true
+	_en_pause = true
+	if Net.actif(): player.frozen = true      # en ligne, la partie continue sans nous attendre
+	else: get_tree().paused = true
 	var shown := _hide_ui(layer)
 	var m := PauseMenu.new()
 	layer.add_child(m)
@@ -281,6 +348,7 @@ func _open_pause() -> void:
 		_close_menu(layer, shown))
 	# nouvelle partie : la scène repart de zéro et rouvre le menu de départ
 	m.to_menu.connect(func() -> void:
+		Net.quitte()
 		get_tree().paused = false
 		get_tree().reload_current_scene())
 
@@ -374,10 +442,13 @@ func _spawn_in(f: Fighter, wait: float) -> void:
 	var m: SpawnModule = free[randi() % free.size()]
 	if duel:
 		m = duel.module(f)
-		if m == null: return      # tous pris : il est déjà devant l un d eux
+		if m == null:      # tous pris : il est déjà devant l un d eux
+			duel.apparu(f, null, wait)
+			return
 	if args.has("module") and f == player: m = modules[int(args["module"]) % modules.size()]   # test : --module=N
 	if args.has("botmodule") and f is Bot and not modules[int(args["botmodule"])].dome.active(): m = modules[int(args["botmodule"])]   # test
 	m.occupy(f, wait)
+	if duel: duel.apparu(f, m, wait)
 	if f is Bot: (f as Bot).leave_module(m.exit_point(), wait + randf_range(0.2, 0.8))
 	if f == player: _sas_msg.call_deferred(wait)   # le HUD n existe pas encore au tout début
 
@@ -416,10 +487,10 @@ func _feed(by: Fighter, v: Fighter) -> void:
 	else:
 		ui.add_feed(who + " a été détruit")
 
-func _on_bot_died(by: Fighter, b: Bot) -> void:
+func _on_bot_died(by: Fighter, b) -> void:      # robot, ou joueur distant chez l hôte
 	_feed(by, b)
 	await get_tree().create_timer(duel.retour if duel else 6.0, false).timeout
-	if not is_instance_valid(b): return
+	if not is_instance_valid(b) or b.is_queued_for_deletion(): return
 	b.revive(duel.abri(b) if duel else _far_spot())
 	if modules.size() and not args.has("near"): _spawn_in(b, RESPAWN_WAIT)
 
@@ -427,6 +498,7 @@ func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
 	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par une tourelle" if player.last_cause == "tourelle" else ""))))
 	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition dans " + ("%d secondes" % roundi(duel.retour) if duel else "un instant")
+	if Net.client(): return      # l hôte dira où et quand on réapparaît
 	await get_tree().create_timer(duel.retour if duel else 3.5, false).timeout
 	ui.center_msg = ""
 	var rp := Vector3(0, gy(0, 0) + 0.5, 0)

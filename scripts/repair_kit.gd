@@ -9,6 +9,8 @@ const LIFE := 60.0
 const REACH := 1.4
 
 var t := 0.0
+var oid := -1              # numéro dans une partie en ligne
+var pris_par: Fighter = null
 var holder: Node3D
 
 static func spawn(parent: Node, pos: Vector3) -> RepairKit:
@@ -16,6 +18,7 @@ static func spawn(parent: Node, pos: Vector3) -> RepairKit:
 	parent.add_child(k)
 	k.global_position = pos
 	k._settle.call_deferred()
+	if Net.maitre(): Net.dit("objet_ne", [k])
 	return k
 
 func _box(p: Node3D, s: Vector3, m: Material, pos: Vector3) -> void:
@@ -74,6 +77,7 @@ func _process(dt: float) -> void:
 	t += dt
 	holder.rotation.y += dt * 1.8
 	holder.position.y = 0.6 + sin(t * 2.6) * 0.07
+	if Net.client(): return      # l hôte dit qui l a ramassé
 	if t > LIFE:
 		queue_free()
 		return
@@ -83,10 +87,15 @@ func _process(dt: float) -> void:
 		if not fi.alive or fi.hp >= fi.hp_max(): continue
 		if fi.global_position.distance_to(p) < REACH + 0.4:
 			fi.hp = mini(fi.hp_max(), fi.hp + HEAL)
-			Sfx.at("reload", p + Vector3.UP * 0.5, -2.0, 1.6, 5.0)
-			Fx.spark(p + Vector3.UP * 0.6, Vector3.UP, Color(0.3, 1.0, 0.5), 10)
-			if fi is Player:
-				var hud = get_tree().get_first_node_in_group("hud")
-				if hud and hud.has_method("show_event"): hud.show_event("Kit de réparation : +" + str(HEAL) + " vie")
+			pris_par = fi
+			effet(fi)
 			queue_free()
 			return
+
+func effet(fi: Fighter) -> void:
+	var p := global_position
+	Sfx.at("reload", p + Vector3.UP * 0.5, -2.0, 1.6, 5.0)
+	Fx.spark(p + Vector3.UP * 0.6, Vector3.UP, Color(0.3, 1.0, 0.5), 10)
+	if fi is Player:
+		var hud = get_tree().get_first_node_in_group("hud")
+		if hud and hud.has_method("show_event"): hud.show_event("Kit de réparation : +" + str(HEAL) + " vie")

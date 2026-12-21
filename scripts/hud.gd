@@ -77,6 +77,15 @@ func hit(target: Node3D, dmg: int, head: bool) -> void:
 			return
 	nums.append({"id": target.get_instance_id(), "pos": p, "val": dmg, "tete": head, "bouclier": bl, "mort": mort, "t": 0.0, "saut": 1.0})
 
+# en ligne : l hôte confirme que ma cible est détruite
+func confirme(v: Fighter) -> void:
+	hm_t = 0.3
+	hm_kill = true
+	for n: Dictionary in nums:
+		if n.id == v.get_instance_id():
+			n.mort = true
+			n.t = 0.0
+
 func show_event(s: String) -> void:
 	event_msg = s
 	event_t = 4.5
@@ -365,6 +374,8 @@ func _score(S: Vector2) -> void:
 	Ui.plaque(self, Rect2(cx - 32, y, 64, 60), Color(Ui.ENCRE, 0.82))
 	Ui.txt(self, Vector2(cx, y + 23), "But", 15, Ui.GRIS, 0)
 	Ui.txt(self, Vector2(cx, y + 49), str(Settings.but), 28, Ui.CLAIR, 0, true)
+	if Net.client() and Net.ping > 0:      # aller-retour jusqu à l hôte
+		Ui.txt(self, Vector2(cx, y + 80), "%d ms" % Net.ping, 16, Ui.VERT if Net.ping < 90 else (Ui.ORANGE if Net.ping < 180 else Ui.ROUGE), 0, true, true)
 
 # --- élimination : une flèche verte au-dessus des alliés, même derrière un mur
 func _allies(S: Vector2) -> void:

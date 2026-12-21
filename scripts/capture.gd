@@ -46,7 +46,7 @@ func _ready() -> void:
 		if f is Bot: role[f] = "defense" if (f as Bot).kind == "tireur" else "attaque"
 	_dis("Vole le drapeau adverse et plante-le à la navette")
 
-func _cotes() -> void:
+func _cotes(_nous_ouest: bool) -> void:
 	var nous := randi() % 2
 	for c: int in [NOUS, EUX]:
 		var b: Array = BASES[nous if c == NOUS else 1 - nous]

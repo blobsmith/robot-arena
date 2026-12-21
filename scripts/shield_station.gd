@@ -123,7 +123,7 @@ func _process(dt: float) -> void:
 		var a: float = _acc.get(fi, 0.0) + RATE * dt
 		var n := int(a)
 		_acc[fi] = a - n
-		fi.sh = mini(fi.shield_max(), fi.sh + n)
+		if not Net.client(): fi.sh = mini(fi.shield_max(), fi.sh + n)      # en ligne, l hôte compte
 		busy = 0.3
 		if fi is Player:
 			(fi as Player).charging_t = 0.2

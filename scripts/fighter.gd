@@ -48,6 +48,9 @@ var err := 0.0                   # imprécision ajoutée (bots)
 var h := H_STAND
 var tw := 0.0
 var dummy := false
+var humain := false              # dirigé par une personne (ce PC ou un autre)
+var nid := -1                    # numéro dans une partie en ligne (voir DuelNet)
+var vies := 0                    # en ligne : nombre d apparitions
 var team := 0                    # camp (0 : chacun pour soi ; voir Duel)
 
 # vie et inventaire (emplacement 0 = mains vides, 1..5 = objets)
@@ -91,6 +94,9 @@ var bubble_hit_t := 1.0
 
 func allied(f: Fighter) -> bool:
 	return team != 0 and f != null and f.team == team
+
+# posé au sol (un combattant distant le sait par son PC)
+func au_sol() -> bool: return is_on_floor()
 
 func _aura_col() -> Color:
 	if has_box: return AURA_BOX
@@ -163,10 +169,12 @@ func _load_model() -> void:
 func _tune_model() -> void:
 	pass
 
+func _robot_peint() -> bool: return false
+
 # modes à deux camps : tout le robot prend la couleur de son camp, vert pour le joueur et ses alliés, rouge en face
 func habille_camp() -> void:
 	if team == 0: return
-	if self is Bot and not (self as Bot).K.has("model"): paint_robot(0.36 if team == Duel.NOUS else 0.0, 0.18, 0.42)      # robot peint : gris à peine teinté
+	if _robot_peint(): paint_robot(0.36 if team == Duel.NOUS else 0.0, 0.18, 0.42)      # robot peint : gris à peine teinté
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/camp.gdshader")
 	m.set_shader_parameter("couleur", AURA_PLAYER if team == Duel.NOUS else AURA_ENEMY)
@@ -356,6 +364,15 @@ func muzzle_pos() -> Vector3:
 	var r := Vector3(-cos(yaw), 0, sin(yaw))
 	return global_position + r * 0.3 + f * 0.5 + Vector3(0, h - 0.5, 0)
 
+func _couleur_tir() -> Color:
+	return Color(1, 0.66, 0.26) if self is Player else (Color(0.35, 1.0, 0.45) if team == Duel.NOUS else Color(1, 0.36, 0.2))
+
+# ce qu une balle a touché (pour l image du tir chez les autres joueurs)
+const T_SOL := 1
+const T_METAL := 2
+const T_BOUCLIER := 3
+const T_DOME := 4
+
 # o, d : origine et direction de visée (caméra pour le joueur) ; t_min : ignore ce qui est entre la caméra et le perso
 func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	var w := wpn()
@@ -369,7 +386,7 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	SpawnDome.on_shot(self)   # tirer depuis un dôme de départ le brise
 	fire_t = 0.45
 	var sp: float = w.sa if ads else w.sh
-	if not is_on_floor(): sp *= 1.6
+	if not au_sol(): sp *= 1.6
 	if crouch: sp *= 0.75
 	sp += err
 	# l arme se met en joue tout de suite : même la première balle part du canon
@@ -384,12 +401,15 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 	if not w.get("beam", false) and it.t != "rpg":
 		Fx.casing(mz - d * 0.75, Vector3(-cos(yaw), 0, sin(yaw)), feu)
 	var snd: String = {"minigun": "mg", "rpg": "pump"}.get(it.t, it.t)
-	var tcol := Color(1, 0.66, 0.26) if self is Player else (Color(0.35, 1.0, 0.45) if team == Duel.NOUS else Color(1, 0.36, 0.2))
+	var tcol := _couleur_tir()
+	var pts := PackedVector3Array()      # en ligne : ce que les autres doivent voir
+	var quoi := PackedByteArray()
 	# laser de drone : un gros rayon qui suit la visée pendant 0,9 s
 	if w.get("beam", false):
 		beam_t = BEAM_T
 		beam_tick = 0.0
 		beam_dmg = w.dmg
+		Net.dit("rayon", [self])
 		Sfx.at("beam_fire", mz, 4.0, 1.08, 14.0)
 		return true
 	Sfx.at(snd, mz, 3.0 if it.t == "laser" else 0.0, 1.25 if it.t == "minigun" else (0.55 if it.t == "laser" else 1.0), 10.0)
@@ -410,6 +430,8 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 			var dmg0: float = w.dmg
 			(hh.collider as SpawnDome).absorb(pt, dmg0)
 			Fx.tracer(mz, pt, tcol, feu, k == 0, self is Player)
+			pts.append(pt)
+			quoi.append(T_DOME)
 			continue
 		if hh and hh.collider is Fighter and (hh.collider as Fighter).sh > 0:
 			pt = (hh.collider as Fighter).shield_block(mz, pt)
@@ -423,6 +445,9 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 			if w.has("pel"): dmg *= clampf(1.0 - (pt.distance_to(mz) - 6.0) / 30.0, 0.25, 1.0)
 			_apply_hit(hh, dmg)
 		Fx.tracer(mz, pt, tcol, feu, k == 0, self is Player)
+		pts.append(pt)
+		quoi.append(0 if not hh else (T_BOUCLIER if blocked else (T_METAL if hh.collider is Fighter or hh.collider.has_method("hurt") else T_SOL)))
+	Net.dit("tire", [self, pts, quoi])
 	return true
 
 # ---------------- gros rayon (laser de drone ramassé)
@@ -546,11 +571,12 @@ func _apply_hit(hh: Dictionary, dmg: float, melee := false) -> void:
 		var head: bool = hh.position.y > c.global_position.y + c.h - 0.42
 		var m: float = wpn().get("hs", 1.0) if head else 1.0
 		var n := roundi(dmg * m)
-		c.damage(n, self, head)
+		if Net.client(): Net.dit("touche", [c, cur_item(), head, dmg / wpn().dmg])      # l hôte compte les dégâts
+		else: c.damage(n, self, head)
 		hit_landed.emit(c, n, head)
 
 func damage(dmg: int, att: Fighter, _head: bool) -> void:
-	if not alive or (att != self and allied(att)): return
+	if not alive or (att != self and allied(att)) or Net.client(): return
 	hurt_t = 0.5
 	if att: last_cause = ""
 	if sh > 0:
@@ -562,15 +588,18 @@ func damage(dmg: int, att: Fighter, _head: bool) -> void:
 			Fx.spark(global_position + Vector3(0, h / 2, 0), Vector3.UP, Color(0.35, 0.7, 1.0), 14)
 	else: hp -= dmg
 	if hp <= 0:
-		hp = 0
-		alive = false
-		Sfx.at("death", global_position + Vector3(0, 1.2, 0), 0.0, 1.0, 10.0)
+		meurt()
 		if not dummy:
 			drop_weapons()
-			_death_blast()
-			if not (self is Player):   # un robot détruit lâche un kit de réparation
+			if not humain:   # un robot détruit lâche un kit de réparation
 				RepairKit.spawn(get_parent(), global_position + Vector3(randf_range(-0.8, 0.8), 0.5, randf_range(-0.8, 0.8)))
 		died.emit(att)
+
+func meurt() -> void:
+	hp = 0
+	alive = false
+	Sfx.at("death", global_position + Vector3(0, 1.2, 0), 0.0, 1.0, 10.0)
+	if not dummy: _death_blast()
 
 # robot détruit : explosion, débris, il brûle jusqu à sa réapparition
 var death_fire: Node3D
@@ -625,7 +654,7 @@ func animate(dt: float) -> void:
 	var t := 0.0
 	var ar := absf(mdir)
 	if not alive: n = "die"
-	elif not is_on_floor() and air_t > 0.12: n = "jump"
+	elif not au_sol() and air_t > 0.12: n = "jump"
 	elif spd > 0.3:
 		if crouch: n = "crouch_walk"
 		elif spd > 6.0: n = "sprint"
@@ -648,7 +677,7 @@ func animate(dt: float) -> void:
 	# posture selon l'arme tenue (clips p_… / s_… s'ils existent)
 	var pre := _posture()
 	if alive and ap.has_animation(pre + n): n = pre + n
-	if spd > 0.3 and alive and is_on_floor():
+	if spd > 0.3 and alive and au_sol():
 		ts = spd / maxf(nat.get(n, 1.0) * hips_h * anim_k, 0.3)
 		if (n.ends_with("run") or n.ends_with("walk") or n == "sprint" or n == "crouch_walk") and ar > 1.9: ts = -ts
 		ts = signf(ts) * clampf(absf(ts), 0.25, 1.8)

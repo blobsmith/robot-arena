@@ -84,6 +84,8 @@ func _ready() -> void:
 	wx = global_position.x
 	wz = global_position.z
 
+func _robot_peint() -> bool: return not K.has("model")
+
 func _tune_model() -> void:
 	Perso.tune(model, kind, K.paint, K.has("model"))
 
@@ -219,15 +221,15 @@ func _physics_process(dt: float) -> void:
 			if f == self or not f.alive or f.dummy or allied(f): continue
 			var d := f.global_position.distance_to(global_position)
 			# difficulté : le joueur est repéré de moins loin, et peu de robots l attaquent à la fois
-			if f is Player and target != f:
+			if f.humain and target != f:
 				if d > VIEW * Settings.diff(Settings.SPOT): continue
-				if Settings.on_player("fighters", self) >= int(Settings.diff(Settings.MAX_BOTS_ON_PLAYER)): continue
+				if Settings.on_player("fighters", self, f) >= int(Settings.diff(Settings.MAX_BOTS_ON_PLAYER)): continue
 			if f.has_flag: d *= 0.5           # le porteur du drapeau d abord
 			if d < bd and _los(eye, _aim_point(f)):
 				bd = d
 				best = f
 		if best:
-			if target != best or mem <= 0: react = REACT * randf_range(0.7, 1.3) * (Settings.diff(Settings.BOT_REACT) if best is Player else 1.0)
+			if target != best or mem <= 0: react = REACT * randf_range(0.7, 1.3) * (Settings.diff(Settings.BOT_REACT) if best.humain else 1.0)
 			target = best
 			mem = 4.0
 			vis = true
@@ -318,7 +320,7 @@ func _physics_process(dt: float) -> void:
 		react -= dt
 		if react <= 0 and absf(dyaw) < 0.2 and vis:
 			if burst > 0:
-				err = K.err * (0.3 if crouch else 1.0) * (Settings.diff(Settings.BOT_ERR) if target is Player else 1.0)
+				err = K.err * (0.3 if crouch else 1.0) * (Settings.diff(Settings.BOT_ERR) if target.humain else 1.0)
 				if shoot(eye, (tp - eye).normalized(), 0.5, false): burst -= 1
 			else:
 				pause_t -= dt

@@ -26,7 +26,10 @@ class BuildPiece extends StaticBody3D:
 	var mesh: MeshInstance3D
 
 	func take_damage(dmg: float, _melee := false) -> void:
-		hp -= int(dmg)
+		if Net.client():      # l hôte décide si elle casse
+			Net.dit("piece_touchee", [key, dmg])
+			hp = maxi(1, hp - int(dmg))
+		else: hp -= int(dmg)
 		if hp <= 0:
 			Build.remove_piece(self)
 		else:
@@ -138,10 +141,12 @@ func build(p: Dictionary, owner_tag := "") -> BuildPiece:
 	b.add_child(b.mesh)
 	add_child(b)
 	pieces[b.key] = b
+	Net.dit("bati", [p])
 	return b
 
 func remove_piece(b: BuildPiece) -> void:
 	pieces.erase(b.key)
+	Net.dit("debati", [b.key])
 	Fx.debris(b.global_position, COL)
 	b.queue_free()
 

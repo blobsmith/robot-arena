@@ -21,15 +21,25 @@ Attention aux drones, aux tourelles et aux autres robots !
 | Tirer · viser | R2 · L2 | clic gauche · clic droit |
 | Changer d'arme | R1 / L1 | E / A |
 | Recharger / utiliser (portes, rover…) | □ | R |
-| Épée | △ | F |
 | Construction | ○ | B |
 | Carte | Créer / pavé tactile | M |
 | Pause (difficulté, graphismes, retour au menu) | Options | Échap |
+
+## Jouer en ligne
+
+Mode Élimination, 4 contre 4 : les robots prennent les places libres. Dans le menu, **En ligne** (○ ou L) :
+l'un crée la partie et donne son code à 4 caractères, les autres le tapent. Le PC du créateur est l'arbitre ;
+un petit relais fait passer les messages entre les joueurs.
+
+- Essai sur un seul PC : `jouer_a_deux.bat` (deux fenêtres, par Internet).
+- `relais/src/worker.js` : le relais, en service sur Cloudflare (`npx wrangler deploy` dans `relais/` pour le mettre à jour).
+- `relais/local.mjs` : le même sur son PC (`node relais/local.mjs`, puis lancer le jeu avec `-- --relais=ws://127.0.0.1:8787`).
 
 ## Organisation
 
 - `scripts/` : tout le code du jeu (GDScript)
 - `shaders/` : shaders (sol martien, ciel, bouclier…)
+- `relais/` : le relais du jeu en ligne
 - `assets/` : modèles 3D, animations, armes
 
 Les modèles 3D et les animations viennent de sites tiers (Mixamo, etc.) et gardent leur propre licence.

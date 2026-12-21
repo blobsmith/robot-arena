@@ -12,6 +12,7 @@ var owner_f: Fighter
 var vel := Vector3.ZERO
 var t := 0.0
 var bounced := false
+var image := false         # en ligne : grenade de l hôte, sans dégâts ici
 var mesh: MeshInstance3D
 var blink: OmniLight3D
 
@@ -22,7 +23,15 @@ static func throw(by: Fighter, a: Vector3, b: Vector3, fly := 1.1) -> Grenade:
 	g.vel = Vector3((b.x - a.x) / fly, (b.y - a.y) / fly + 0.5 * GRAV * fly, (b.z - a.z) / fly)
 	by.get_tree().current_scene.add_child(g)
 	g.global_position = a
+	if Net.maitre(): Net.dit("grenade", [a, g.vel])
 	return g
+
+static func vue(parent: Node, a: Vector3, v: Vector3) -> void:
+	var g := Grenade.new()
+	g.image = true
+	g.vel = v
+	parent.add_child(g)
+	g.global_position = a
 
 func _ready() -> void:
 	mesh = MeshInstance3D.new()
@@ -70,6 +79,10 @@ func _physics_process(dt: float) -> void:
 
 func _explode() -> void:
 	var p := global_position
+	if not image: _degats(p)
+	_eclate(p)
+
+func _degats(p: Vector3) -> void:
 	for f in get_tree().get_nodes_in_group("fighters"):
 		var fi := f as Fighter
 		if not fi.alive: continue
@@ -82,13 +95,17 @@ func _explode() -> void:
 			var by := owner_f if is_instance_valid(owner_f) else null
 			if not by: fi.last_cause = "grenade"
 			fi.damage(int(DMG * (1.0 - d / RADIUS)), by, false)
-			fi.velocity += ((fi.global_position - p).normalized() + Vector3.UP * 0.6) * 5.0
+			var v := ((fi.global_position - p).normalized() + Vector3.UP * 0.6) * 5.0
+			if fi is Distant: Net.dit("pousse", [fi, v])
+			else: fi.velocity += v
 	for g in get_tree().get_nodes_in_group("drones") + get_tree().get_nodes_in_group("turrets"):
 		var n := g as Node3D
 		if n.global_position.distance_to(p) < RADIUS and n.has_method("hurt"):
 			n.hurt(int(DMG * 0.6), owner_f if is_instance_valid(owner_f) else null)
 	for b in Build.pieces.values():
 		if (b as Node3D).global_position.distance_to(p) < RADIUS - 1.5: Build.remove_piece(b)
+
+func _eclate(p: Vector3) -> void:
 	Fx.explosion(p + Vector3(0, 0.3, 0), 1.5)
 	Fx.debris(p, Color("6b3a24"))
 	var pl := get_tree().get_first_node_in_group("player") as Player

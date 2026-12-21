@@ -43,11 +43,12 @@ func set_mode(m: int, b: int) -> void:
 	c.set_value("jeu", "but", but)
 	c.save(CFG)
 
-# combien de membres du groupe visent déjà le joueur (hors celui qui demande)
-func on_player(group: String, me: Node) -> int:
+# combien de membres du groupe visent déjà ce joueur (hors celui qui demande)
+func on_player(group: String, me: Node, qui: Fighter = null) -> int:
 	var n := 0
 	for e in get_tree().get_nodes_in_group(group):
-		if e != me and e.get("target") is Player: n += 1
+		if e == me: continue
+		if (e.get("target") == qui) if qui else (e.get("target") is Player): n += 1
 	return n
 const CFG := "user://settings.cfg"
 

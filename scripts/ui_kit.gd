@@ -75,7 +75,7 @@ static func _seg(c: CanvasItem, x: float, w: float, r: Rect2, pen: float, col: C
 const TOUCHES := {"use": ["carre", "R"], "jump": ["croix", "Espace"], "ok": ["croix", "Entrée"], "back": ["rond", "Échap"],
 	"build": ["rond", "B"], "fire": ["R2", "Clic"], "aim": ["L2", "Clic droit"], "next": ["R1", "E"], "prev": ["L1", "A"],
 	"map": ["Créer", "M"], "pause": ["Options", "Échap"], "sprint": ["L3", "Maj"], "crouch": ["R3", "Ctrl"], "move": ["Stick G", "ZQSD"],
-	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "reset": ["▼", "X"], "diff": ["triangle", "F"], "but": ["carre", "R"],
+	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "reset": ["▼", "X"], "diff": ["triangle", "F"], "but": ["carre", "R"], "ligne": ["rond", "L"],
 	"wall": ["R2", "Clic"], "ramp": ["L2", "Clic droit"], "floor": ["R1", "E"], "cone": ["L1", "A"]}
 
 # dessine le bouton, p = milieu du bord gauche ; renvoie sa largeur
