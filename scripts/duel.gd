@@ -6,7 +6,7 @@ extends Node
 
 const NOUS := 1      # camp du joueur (vert)
 const EUX := 2       # camp adverse (rouge)
-const EQUIPES := {NOUS: ["soldat", "eclaireur", "tireur"], EUX: ["soldat", "eclaireur", "tireur", "commando"]}
+const EQUIPES := {NOUS: ["soldat", "eclaireur", "tireur"], EUX: ["r07", "eclaireur", "tireur", "commando"]}
 # modules de départ de chaque côté de la carte (indices dans Mars.SPAWNS), à peu près à la même distance du centre
 const OUEST := [1, 5, 7, 9]
 const EST := [0, 6, 8, 10]

@@ -25,7 +25,6 @@ func _star_lit(n: Node) -> void:
 
 func _ready() -> void:
 	process_priority = 100
-	Build.reset()   # constructions de la partie précédente (elles ne sont pas dans la scène)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
@@ -67,12 +66,7 @@ func _ready() -> void:
 		player.position = Vector3(float(p[0]), gy(float(p[0]), float(p[1])) + 0.3, float(p[1]))
 	if modules.size() and not args.has("pos") and not args.has("lineup"): _spawn_in(player, START_WAIT)
 	player.auto_fire = args.has("fire")
-	player.mats = INF   # entraînement : constructions illimitées
-	if args.has("building"): player.building = true
-	if args.has("build"):
-		player.building = true
-		player.auto_build = args["build"]
-	if args.has("house"): _test_house()
+	player.auto_ecran = args.has("ecran")
 	if args.has("drop"):
 		player.position = Vector3(10, float(args["drop"]), 10)
 	player.auto_aim = args.has("aim")
@@ -92,7 +86,7 @@ func _ready() -> void:
 		d.died.connect(func(by): ui.add_feed((by.fname + " a détruit " if by else "") + d.fname))
 	# robots ennemis : 4 types, réapparaissent loin du joueur après leur destruction (en attendant le vrai battle royale)
 	if mars and not args.has("nobots"):
-		var kinds := ["eclaireur", "soldat", "tireur", "colosse", "commando"]
+		var kinds := ["eclaireur", "soldat", "tireur", "colosse", "commando", "r07", "eclaireur", "tireur"]      # les équipes de Duel piochent dedans
 		if args.has("kinds"): kinds = Array(args["kinds"].split(","))   # test : --kinds=commando
 		for i in int(args.get("bots", "8")):
 			var b := Bot.new()
@@ -148,9 +142,9 @@ func _ready() -> void:
 		if args.has("meteor"):   # test : météorite sur (-8, -20) au bout de N s
 			get_tree().create_timer(float(args["meteor"])).timeout.connect(func() -> void: cold._warn(Vector3(float(args.get("mx", "-8")), gy(float(args.get("mx", "-8")), float(args.get("mz", "-20"))), float(args.get("mz", "-20")))))
 		add_child(cold)
-	# --lineup : les 5 types alignés devant le joueur, immobiles (test visuel)
+	# --lineup : les 6 types alignés devant le joueur, immobiles (test visuel)
 	if args.has("lineup"):
-		var ks := ["eclaireur", "soldat", "tireur", "colosse", "commando"]
+		var ks := ["eclaireur", "soldat", "tireur", "colosse", "commando", "r07"]
 		for i in ks.size():
 			var b := Bot.new()
 			b.kind = ks[i]
@@ -365,7 +359,7 @@ func _endgame_tests() -> void:
 	if st >= 1: eg.knows_a = true
 	if st >= 2:
 		eg.vault_open = true
-		eg.grille.rotation.y = 1.9
+		eg.labo.ouvre(true)
 	if st >= 3:
 		eg._use = "take"
 		eg.use()
@@ -593,18 +587,6 @@ func _test_ground() -> void:
 		var a := i * TAU / 8
 		_box(Vector3(cos(a) * 22, 1.5, sin(a) * 22), Vector3(2, 3, 2), Color(0.8, 0.78, 0.72))
 
-# petite maison construite (test de chute sur un toit) : 2×2 cases, murs, sol à l'étage et toits
-func _test_house() -> void:
-	for i in range(2, 4):
-		for j in range(2, 4):
-			Build.build({"t": "floor", "i": i, "j": j, "l": 1})
-			Build.build({"t": "cone", "i": i, "j": j, "l": 1})
-	for k in range(2, 4):
-		Build.build({"t": "wall", "ax": "x", "i": 2, "j": k, "l": 0})
-		Build.build({"t": "wall", "ax": "x", "i": 4, "j": k, "l": 0})
-		Build.build({"t": "wall", "ax": "z", "i": k, "j": 2, "l": 0})
-		Build.build({"t": "wall", "ax": "z", "i": k, "j": 4, "l": 0})
-
 func _process(_dt: float) -> void:
 	frame += 1
 	# nom de la zone quand on y entre
@@ -630,10 +612,10 @@ func _process(_dt: float) -> void:
 		if args["buggy"] == "ride": bg.mount(player)
 		if args["buggy"] == "fire": bg.take_damage(320)
 		if args["buggy"] == "boom": bg.take_damage(600)
-	if args.has("door") and frame == 30:   # test : devant la porte du bunker ; --door=open l ouvre ensuite
+	if args.has("door") and frame == 30:   # test : devant la porte du laboratoire ; --door=open l ouvre ensuite
 		var best: SlideDoor = null
 		for n in get_tree().get_nodes_in_group("doors"):
-			if best == null or (n as Node3D).global_position.distance_to(Vector3(-60, 0, 160)) < best.global_position.distance_to(Vector3(-60, 0, 160)): best = n
+			if best == null or (n as Node3D).global_position.distance_to(Vector3(-76, 0, 143)) < best.global_position.distance_to(Vector3(-76, 0, 143)): best = n
 		player.global_position = best.to_global(Vector3(-0.6, 0.3, 2.0))
 		var bk := best.global_basis.z
 		player.yaw = atan2(-bk.x, -bk.z) + 0.25

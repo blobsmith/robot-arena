@@ -10,7 +10,7 @@ signal salon_change
 signal partie_recue          # l hôte lance une partie (chez l hôte aussi)
 signal perdu                 # liaison coupée pendant une partie (raison dans avis)
 
-const VERSION := 2           # à augmenter quand les messages changent : tout le monde doit avoir le même jeu
+const VERSION := 3           # à augmenter quand les messages changent : tout le monde doit avoir le même jeu
 const RELAIS := "wss://robot-arena.jpbiosmith.workers.dev"      # dossier relais/ ; relais sur ce PC : --relais=ws://127.0.0.1:8787
 const CADENCE := 0.05
 const MAX_JOUEURS := 8

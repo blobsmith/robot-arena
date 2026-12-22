@@ -23,7 +23,6 @@ const VIVANT := 1
 const ACCROUPI := 2
 const AU_SOL := 4
 const VISE := 8
-const CONSTRUIT := 16
 const RECHARGE := 32
 const JETS := 64
 const CORPS := 128
@@ -138,7 +137,6 @@ func _suit(dt: float) -> void:
 	sol = f & AU_SOL != 0
 	air_t = 0.0 if sol else air_t + dt
 	aiming = f & VISE != 0
-	building = f & CONSTRUIT != 0
 	jets_on = f & JETS != 0
 	face_lock = f & CORPS != 0
 	if face_lock: face_yaw = b[7]
@@ -188,6 +186,8 @@ func tir_vu(pts: PackedVector3Array, quoi: PackedByteArray) -> void:
 			for d in get_tree().get_nodes_in_group("spawn_domes"):
 				var sd := d as SpawnDome
 				if sd.active() and absf(p.distance_to(sd.global_position) - sd.R) < 0.6: sd.absorb(p, Weapons.stat(it).dmg)
+			for e: Ecran in get_tree().get_nodes_in_group("ecrans"):
+				if not e.protege(self) and e.touche(p): e.absorb(p, Weapons.stat(it).dmg)
 		elif q == T_BOUCLIER: Fx.spark(p, n, Color(0.4, 0.75, 1.0))
 		elif q != 0:
 			Fx.impact(p, n, q == T_METAL, feu, Fx.trajet(mz.distance_to(p)))

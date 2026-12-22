@@ -43,6 +43,7 @@ func _ready() -> void:
 	_passerelle()
 	_ponts()
 	_noyau()
+	_eclairage()
 	_finish()
 	_robots()
 
@@ -214,6 +215,7 @@ func _bras_capsule(deg: float) -> void:
 	for i in 3:
 		for s: float in [-1.0, 1.0]: _ext("nervure", [Vector2(20.6 + i * 1.9, -1.0), Vector2(21.4 + i * 1.9, -1.0), Vector2(21.4 + i * 1.9, 5.0 - i * 0.3), Vector2(20.6 + i * 1.9, 5.3 - i * 0.3)], t * _long_x(s * 2.95), 0.45, 0.09)
 	_ext("clair", [Vector2(14.2, 7.2), Vector2(19.6, 6.6), Vector2(18.6, 8.4), Vector2(16.4, 10.4), Vector2(14.6, 10.4)], t * _long_x(0), 1.6, 0.16)
+	_solide_ext([Vector2(14.2, 7.2), Vector2(19.6, 6.6), Vector2(18.6, 8.4), Vector2(16.4, 10.4), Vector2(14.6, 10.4)], t * _long_x(0), 1.6)
 	var so := t * _tr(Vector3(0, 6.45, 21.6), Vector3(0.225, 0, 0))
 	_xbox("fonce", Vector3(3.6, 0.1, 2.0), so, 0.03)
 	_xbox("solaire", Vector3(3.4, 0.05, 1.8), so.translated_local(Vector3(0, 0.06, 0)), 0.01)
@@ -298,12 +300,37 @@ func _arriere() -> void:
 	_antenne(q + Vector3(0, 14.4, 0), 5.0)
 	for i in 3: _box("clair", Vector3(0.3, 1.5, 0.2), q + Vector3(sin(i * TAU / 3) * 0.75, 12.6, cos(i * TAU / 3) * 0.75), Vector3(0, i * TAU / 3, 0), 0.05)
 	_solide(Vector3(1.6, 14.0, 1.6), q + Vector3.UP * 7.0)
-	for e: Array in [[104.0, 1.5, 1.7], [-104.0, 1.5, 1.7], [152.0, 2.0, 2.2], [-140.5, 1.1, 1.3], [141.0, 1.1, 1.3]]:
-		var p := _dir(e[0]) * Vector3(0, 5.6, 16.6)
+	# les creux entre deux bras sont comblés par un socle à hauteur des toits voisins : on ne peut pas y tomber
+	for s: float in [-1.0, 1.0]:
+		var socle := [Vector2(15.0, 4.0), Vector2(19.4, 4.0), Vector2(19.4, 5.9), Vector2(18.6, 7.1), Vector2(15.0, 7.4)]
+		_ext("clair", socle, _dir(s * 104.0) * _long_x(0), 4.4, 0.14)
+		_solide_ext(socle, _dir(s * 104.0) * _long_x(0), 4.4)
+	for e: Array in [[104.0, 1.5, 1.7, 7.1], [-104.0, 1.5, 1.7, 7.1], [152.0, 2.0, 2.2, 5.6]]:
+		var p := _dir(e[0]) * Vector3(0, e[3], 16.6)
 		_parabole(p, e[1], (_dir(e[0]).basis.z + Vector3.UP * 0.9), e[2])
 	for a: float in [70.0, 84.0, 98.0, 163.0, -70.0, -84.0, -98.0, -163.0, 26.0, -26.0]:
 		var u := _dir(a) * _tr(Vector3(0, 5.65, 16.5))
 		_xbox("titane", Vector3(1.3, 0.8, 0.9), u.translated_local(Vector3(0, 0.3, 0)), 0.08)
+
+# ================= éclairage extérieur : appliques, hublots, projecteurs (sans ombres, éteints de loin)
+func _eclairage() -> void:
+	for a: float in [0.0] + SORTIES:
+		var t := _dir(a)
+		for s: float in [-1.0, 1.0]:      # appliques sur les flancs des bras : la lumière rase le mur
+			_applique(t * Vector3(s * (LP + 1.8), 4.6, 25.1), t.basis.x * s)
+		_spot(t * Vector3(0, 4.3, 28.6), (Vector3.DOWN + t.basis.z * 0.55).normalized(), 13.0, 56.0, 9.0)      # rampe
+	# hublots allumés sous le dôme
+	for s: Array in SECTEURS:
+		var n := int((s[1] - s[0]) / 7.0)
+		for i in n:
+			var t := _dir(lerpf(s[0], s[1], (i + 0.5) / n))
+			_xbox("titane", Vector3(1.3, 0.72, 0.1), t * _tr(Vector3(0, 7.0, 15.42)), 0.05)
+			_xbox("hublot", Vector3(1.06, 0.48, 0.1), t * _tr(Vector3(0, 7.0, 15.45)), 0.04)
+	# projecteurs au pied des deux cheminées, et lueur du hall à travers le dôme (visible de loin)
+	for s: float in [-1.0, 1.0]:
+		var b := _dir(180.0 + s * 6.0) * Vector3(0, 0, 18.2)
+		_projecteur(b + Vector3(s * 2.1, 8.45, -1.9), b + Vector3(0, 19.0, 0))
+	_lueur(Vector3(0, 12.0, 0), 15.0)
 
 # ================= dedans
 func _hall() -> void:
@@ -492,7 +519,7 @@ func _process(dt: float) -> void:
 
 # robots en montage, debout sur leur socle (modèles des persos, figés ; pas dessinés de loin)
 func _robots() -> void:
-	for e: Array in [[26.0, "titan"], [88.0, "centurion"], [-88.0, "r07"], [-26.0, "titan"]]:
+	for e: Array in [[26.0, "titan"], [88.0, "centurion"], [-88.0, "fleau"], [-26.0, "titan"]]:
 		var o: Node3D = load("res://assets/persos/%s/%s.scn" % [e[1], e[1]]).instantiate()
 		add_child(o)
 		var ap: AnimationPlayer = o.find_children("*", "AnimationPlayer", true, false)[0]

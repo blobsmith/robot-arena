@@ -1,7 +1,7 @@
 class_name Grenade
 extends Node3D
 # Grenade lancée en cloche (capacité du Commando) : vole en arc vers un point, rebondit une fois,
-# puis explose : dégâts dégressifs autour, souffle, constructions proches détruites.
+# puis explose : dégâts dégressifs autour, souffle.
 
 const RADIUS := 5.0
 const DMG := 70
@@ -23,11 +23,12 @@ static func throw(by: Fighter, a: Vector3, b: Vector3, fly := 1.1) -> Grenade:
 	g.vel = Vector3((b.x - a.x) / fly, (b.y - a.y) / fly + 0.5 * GRAV * fly, (b.z - a.z) / fly)
 	by.get_tree().current_scene.add_child(g)
 	g.global_position = a
-	if Net.maitre(): Net.dit("grenade", [a, g.vel])
+	if Net.maitre(): Net.dit("grenade", [a, g.vel, by])
 	return g
 
-static func vue(parent: Node, a: Vector3, v: Vector3) -> void:
+static func vue(parent: Node, a: Vector3, v: Vector3, par: Fighter) -> void:
 	var g := Grenade.new()
+	g.owner_f = par
 	g.image = true
 	g.vel = v
 	parent.add_child(g)
@@ -62,6 +63,14 @@ func _physics_process(dt: float) -> void:
 			vel = vel.bounce(n) * 0.5
 			sd.absorb(global_position, 4.0)
 			nxt = global_position + vel * dt
+	var qe := PhysicsRayQueryParameters3D.create(global_position, nxt, 2)      # rebondit sur les boucliers de l autre camp
+	var he := get_world_3d().direct_space_state.intersect_ray(qe)
+	if he and he.collider is Ecran and not (is_instance_valid(owner_f) and (he.collider as Ecran).protege(owner_f)):
+		var n: Vector3 = he.normal
+		if vel.dot(n) > 0.0: n = -n
+		vel = vel.bounce(n) * 0.5
+		(he.collider as Ecran).absorb(he.position, 0.0)
+		nxt = global_position + vel * dt
 	var q := PhysicsRayQueryParameters3D.create(global_position, nxt, 1)
 	var hh := get_world_3d().direct_space_state.intersect_ray(q)
 	if hh:
@@ -88,6 +97,7 @@ func _degats(p: Vector3) -> void:
 		if not fi.alive: continue
 		var d := fi.global_position.distance_to(p)
 		if d < RADIUS:
+			if Ecran.abrite(fi, p): continue
 			var sd := SpawnDome.shelter(get_tree(), p, fi.global_position + Vector3(0, 1, 0))
 			if sd:
 				sd.absorb(fi.global_position + (p - fi.global_position).normalized() * 2.0, DMG * 0.5)
@@ -98,12 +108,11 @@ func _degats(p: Vector3) -> void:
 			var v := ((fi.global_position - p).normalized() + Vector3.UP * 0.6) * 5.0
 			if fi is Distant: Net.dit("pousse", [fi, v])
 			else: fi.velocity += v
+	Ecran.souffle(get_tree(), p)
 	for g in get_tree().get_nodes_in_group("drones") + get_tree().get_nodes_in_group("turrets"):
 		var n := g as Node3D
 		if n.global_position.distance_to(p) < RADIUS and n.has_method("hurt"):
 			n.hurt(int(DMG * 0.6), owner_f if is_instance_valid(owner_f) else null)
-	for b in Build.pieces.values():
-		if (b as Node3D).global_position.distance_to(p) < RADIUS - 1.5: Build.remove_piece(b)
 
 func _eclate(p: Vector3) -> void:
 	Fx.explosion(p + Vector3(0, 0.3, 0), 1.5)

@@ -36,10 +36,27 @@ func _finish() -> MeshInstance3D:
 		mi.mesh = _faits[cle]
 		mi.layers |= BuildingSkin.LAYER
 		if petit: mi.visibility_range_end = portee
-		else: gros = mi
+		else:
+			gros = mi
+			_dur(cle)
 		add_child(mi)
 	_st = {}
 	return gros
+
+# tout ce qui se voit en gros est solide pour les robots (couche DECOR, vue par eux seuls) : piliers, contreforts, machines.
+# Les formes simples (_solide, _convexe) restent : elles arrêtent aussi les tirs et la caméra.
+const DECOR := 1 << 20
+static var _durs := {}
+func _dur(cle: String) -> void:
+	if not _durs.has(cle): _durs[cle] = (_faits[cle] as Mesh).create_trimesh_shape()
+	if _durs[cle] == null: return
+	var b := StaticBody3D.new()
+	b.collision_layer = DECOR
+	b.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	cs.shape = _durs[cle]
+	b.add_child(cs)
+	add_child(b)
 
 static func _panneau(c: String, taille: Vector2, metal := 0.15, rug := 0.6, rayon := 0.0, genre := 0, c2 := "0b0b0c", use := 0.6, sale := 0.6) -> ShaderMaterial:
 	var key := str([c, taille, metal, rug, rayon, genre, c2, use, sale])
@@ -57,7 +74,7 @@ static func _panneau(c: String, taille: Vector2, metal := 0.15, rug := 0.6, rayo
 	m.set_shader_parameter("ecaille", use)
 	m.set_shader_parameter("poussiereux", sale)
 	m.set_shader_parameter("poussiere", Color("8d8d90") if Mars.lune() else Color("b0714a"))
-	m.set_shader_parameter("bruit", BuildingSkin._noise)
+	BuildingSkin.fines(m)
 	_mats[key] = m
 	return m
 
@@ -83,6 +100,7 @@ func _mat(k: String) -> Material:
 		"orange": return _lampe(k, Color("ff9a2a"), 3.0)
 		"blanche": return _lampe(k, Color("eaf6ff"), 3.5)
 		"cyan": return _lampe(k, Color("6fe0f0"), 2.6)
+		"hublot": return _lampe(k, CHAUD, 2.6)
 	return null
 
 static func _lampe(k: String, c: Color, e: float) -> StandardMaterial3D:
@@ -428,6 +446,48 @@ func _lumiere(p: Vector3, c: Color, portee: float, e := 1.5) -> void:
 	o.distance_fade_begin = 70.0
 	o.distance_fade_length = 20.0
 	add_child(o)
+
+# ---------------- éclairage des façades. Blanc chaud : ni vert, ni bleu, ni rouge, qui sont les couleurs des robots. Jamais d ombres (trop cher)
+const CHAUD := Color("ffcf96")
+
+func _spot(p: Vector3, d: Vector3, long: float, angle: float, e: float, fin := 75.0) -> void:
+	var l := SpotLight3D.new()
+	l.position = p
+	l.basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.99 else Vector3.RIGHT)
+	l.light_color = CHAUD
+	l.light_energy = e
+	l.spot_range = long
+	l.spot_angle = angle
+	l.spot_angle_attenuation = 1.4
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = fin
+	l.distance_fade_length = 25.0
+	add_child(l)
+
+# applique : auvent fixé au mur (p = point du mur, n = vers l extérieur), sa lumière rase le mur jusqu au sol
+func _applique(p: Vector3, n: Vector3, larg := 1.5, e := 11.0, encastre := 0.2) -> void:      # encastre : ce qui entre dans le mur
+	n = Vector3(n.x, 0, n.z).normalized()
+	var x := Vector3.UP.cross(n).normalized()
+	var t := Transform3D(Basis(x, Vector3.UP, n), p)
+	var au := t.translated_local(Vector3(0, 0.12, 0.55 - encastre / 2.0))
+	_xbox("fonce", Vector3(larg, 0.16, 1.1 + encastre), au, 0.04)
+	_solide(Vector3(larg, 0.16, 1.1 + encastre), au.origin, au.basis.get_euler())
+	_xbox("hublot", Vector3(larg - 0.2, 0.05, 0.2), t.translated_local(Vector3(0, 0.02, 0.92)), 0.01)
+	_spot(p + n * 0.95 - Vector3.UP * 0.05, (Vector3.DOWN - n * 0.3).normalized(), maxf(9.5, p.y * 1.7), 66.0, e)
+
+# projecteur plat, encastré dans le sol ou le toit en p, tourné vers le haut
+func _projecteur(p: Vector3, cible: Vector3, e := 22.0) -> void:
+	_revol("fonce", [Vector2(0.62, -0.3), Vector2(0.62, 0.02), Vector2(0.5, 0.1), Vector2(0.36, 0.1), Vector2(0.34, 0.05), Vector2(0, 0.05)], 24, _tr(p))
+	_revol("hublot", [Vector2(0.33, 0.06), Vector2(0, 0.06)], 24, _tr(p))
+	var o := p + Vector3(0, 0.25, 0)
+	_spot(o, (cible - o).normalized(), o.distance_to(cible) * 1.9, 27.0, e, 140.0)
+
+# lueur d un dôme allumé, visible de loin
+func _lueur(p: Vector3, portee_l: float, e := 9.0) -> void:
+	_lumiere(p, Color("ffe2bd"), portee_l, e)
+	var o := get_child(get_child_count() - 1) as OmniLight3D
+	o.distance_fade_begin = 160.0
+	o.distance_fade_length = 40.0
 
 # grille d aération : cadre et lames ; n = normale du mur
 func _aeration(p: Vector3, larg: float, h: float, n: Vector3) -> void:

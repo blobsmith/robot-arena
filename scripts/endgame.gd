@@ -2,12 +2,11 @@ class_name Endgame
 extends Node3D
 # Fin de la partie :
 #   1. le code du coffre s'affiche sur l'écran de bord du rover (Cratère Rouge)
-#   2. on le saisit à la console du bunker (près de la Mine de Fer) : la grille du coffre s'ouvre
+#   2. on le saisit au pupitre du laboratoire (à l'ouest de la Mine de Fer) : la chambre froide s'ouvre, un plateau avance
 #   3. on prend la boîte (elle disparaît, la lumière du porteur devient bleue ; elle tombe si on est détruit) ; le code de lancement est écrit dessus
 #   4. à la console de la fusée (Pas de Tir) on saisit ce code : la soute s'ouvre
 #   5. on dépose la boîte : décollage (tour, allumage, vue large, montée, puis l espace)
 
-const BUNKER := Mars.BUNKER
 const ROVER_T := Vector2(14, -129)     # écran de bord à côté du rover
 
 var mars: Mars
@@ -29,8 +28,7 @@ var prompt := ""     # action proposée au joueur (□ / R), affichée par le HU
 var _use := ""
 var _pad_kind := ""
 
-var bunker: Node3D
-var grille: Node3D
+var labo: BatLabo
 var box: Node3D
 var beacon: MeshInstance3D
 var vault_pt: Vector3
@@ -43,7 +41,7 @@ var lid: Node3D
 var keypad: Keypad
 var titre := "Mission accomplie"      # fin de la cinématique
 var apres := Callable()               # autre mode : ce qui suit la cinématique (écran des scores)
-var actif := true     # faux dans les autres modes : la fusée et le bunker ne sont plus que du décor
+var actif := true     # faux dans les autres modes : la fusée et le laboratoire ne sont plus que du décor
 var _mats := {}
 var _box_t := 0.0
 var vault_holo: Dictionary
@@ -59,7 +57,7 @@ func _ready() -> void:
 	code_b = "%04d" % randi_range(1000, 9999)
 	_build_rocket()
 	_build_launch_console()
-	_build_bunker()
+	_build_labo()
 	_build_rover_screen()
 	var layer := CanvasLayer.new()
 	layer.layer = 5
@@ -301,94 +299,36 @@ func _holo_anim(dt: float) -> void:
 		(hd.ring as Node3D).rotation.x = 0.4 + sin(_box_t * 0.8) * 0.25
 		(hd.light as OmniLight3D).light_energy = 1.3 + 0.25 * sin(_box_t * 9.0)
 
-# ================= bunker et coffre
-func _build_bunker() -> void:
-	var c := BUNKER
-	# sol du bunker au plus haut point du terrain sous lui ; porte du côté le plus dégagé (terrain le moins accidenté)
-	var hi := -1e9
-	for dx in range(-5, 6):
-		for dz in range(-5, 6):
-			hi = maxf(hi, mars.ground_y(c.x + dx, c.y + dz))
-	var best := 0.0
-	var best_h := 1e9
-	for k in 4:
-		var a := k * PI / 2
-		var hh := 0.0
-		for d in range(5, 20):
-			var q := c + Vector2(sin(a), cos(a)) * d
-			hh = maxf(hh, absf(mars.ground_y(q.x, q.y) - hi))
-		if hh < best_h:
-			best_h = hh
-			best = a
-	var fy := hi + 0.15
-	bunker = Node3D.new()
-	add_child(bunker)
-	bunker.position = Vector3(c.x, fy, c.y)
-	bunker.rotation.y = best
-	_clear_rocks(bunker.position, 9.0)
-	var con := _m("concrete", Color("a39a8c"), 0.0, 0.0, 0.9)
-	var dark := _m("dark", Color("34373d"), 0.0, 0.6, 0.5)
-	var yel := _m("yellow", Color("f2c230"), 0.4)
-	_part(bunker, _bx(Vector3(9, 8, 9)), con, Vector3(0, -4.0, 0))
-	_part(bunker, _bx(Vector3(9, 3.6, 0.4)), con, Vector3(0, 1.8, -4.3))
-	for s: float in [-1.0, 1.0]:
-		_part(bunker, _bx(Vector3(0.4, 3.6, 9)), con, Vector3(s * 4.3, 1.8, 0))
-		_part(bunker, _bx(Vector3(3.3, 3.6, 0.4)), con, Vector3(s * 2.85, 1.8, 4.3))
-		_part(bunker, _bx(Vector3(0.15, 3.0, 0.45)), yel, Vector3(s * 1.25, 1.5, 4.3), Vector3.ZERO, false)
-	_part(bunker, _bx(Vector3(2.4, 0.8, 0.4)), con, Vector3(0, 3.2, 4.3))
-	_part(bunker, _bx(Vector3(9.4, 0.4, 9.4)), con, Vector3(0, 3.8, 0))
-	_part(bunker, _bx(Vector3(2.5, 0.12, 0.42)), yel, Vector3(0, 2.75, 4.3), Vector3.ZERO, false)
-	_label(bunker, "BUNKER 7", Vector3(0, 3.3, 4.56), 120, Color(1, 0.85, 0.4))
-	# porte blindée coulissante, devant le mur (glisse vers +X), fermée au début
-	SlideDoor.make(bunker, Vector3(0, 0, 4.64), Vector3(2.5, 2.9, 0.14), 2.55, _m("door_metal", Color("5d6168"), 0.0, 0.7, 0.45), yel)
-	var l := OmniLight3D.new()
-	l.position = Vector3(0, 3.2, 0)
-	l.light_color = Color("dfeaff")
-	l.light_energy = 1.6
-	l.omni_range = 8.0
-	bunker.add_child(l)
-	_part(bunker, _bx(Vector3(1.6, 0.06, 0.3)), _m("lamp", Color("dfeaff"), 3.0), Vector3(0, 3.57, 0), Vector3.ZERO, false)
-	# borne de recharge des boucliers près de l entrée
-	ShieldStation.place(bunker, Vector3(-3.3, 0, 2.6))
-	# coffre : socle, vitrine, grille qui pivote, voyant
-	_part(bunker, _bx(Vector3(1.6, 0.9, 1.4)), dark, Vector3(0, 0.45, -3.3))
-	for s: float in [-1.0, 1.0]:
-		_part(bunker, _bx(Vector3(0.1, 1.6, 1.4)), dark, Vector3(s * 0.85, 1.7, -3.3))
-	_part(bunker, _bx(Vector3(1.8, 0.12, 1.5)), dark, Vector3(0, 2.55, -3.3))
-	grille = Node3D.new()
-	grille.position = Vector3(-0.8, 0.9, -2.55)
-	bunker.add_child(grille)
-	var gb := StaticBody3D.new()
-	grille.add_child(gb)
-	var gcs := CollisionShape3D.new()
-	var gsh := BoxShape3D.new()
-	gsh.size = Vector3(1.6, 1.6, 0.08)
-	gcs.shape = gsh
-	gcs.position = Vector3(0.8, 0.8, 0)
-	gb.add_child(gcs)
-	var met := _m("metal", Color("8a8d93"), 0.0, 0.8, 0.4)
-	for i in 8:
-		_part(grille, _cy(0.025, 1.6, -1.0, 8), met, Vector3(0.1 + i * 0.2, 0.8, 0), Vector3.ZERO, false)
-	for y: float in [0.03, 1.57]:
-		_part(grille, _bx(Vector3(1.6, 0.06, 0.06)), met, Vector3(0.8, y, 0), Vector3.ZERO, false)
+# ================= laboratoire : la boîte attend dans la chambre froide
+func _build_labo() -> void:
+	var c := Mars.LABO
+	labo = BatLabo.new()
+	add_child(labo)
+	labo.position = Vector3(c.x, mars.ground_y(c.x, c.y) + 0.02, c.y)
+	labo.rotation.y = -PI / 2
+	_clear_rocks(labo.position, 36.0)
+	# trois portes, fermées au début : baie à rampe, sas de côté, sas du dôme
+	var pan := BuildingSkin.worn(Color("5d6168"), 0.6, 0.45, 0.4, 0.3)
+	var bande := _m("yellow", Color("f2c230"), 0.4)
+	var y := BatLabo.SOL
+	var f := BatLabo._face(0)
+	SlideDoor.make(labo, f * Vector3(0, y, 0.35), Vector3(5.2, 4.4, 0.2), 4.6, pan, bande, false, Vector3.DOWN)
+	SlideDoor.make(labo, Vector3(0, y, BatLabo.RE - 0.45), Vector3(3.0, 3.5, 0.18), 3.7, pan, bande, false, Vector3.DOWN)
+	var cote := Node3D.new()
+	cote.transform = BatLabo._face(3)
+	labo.add_child(cote)
+	SlideDoor.make(cote, Vector3(0, y, 0.35), Vector3(3.2, 3.5, 0.18), 3.7, pan, bande, false, Vector3.DOWN)
+	ShieldStation.place(labo, Vector3(2.3, y, 5.75))
+	_label(labo, "LABORATOIRE", f * Vector3(0, y + 4.78, BatLabo.EP + 1.02), 175, Color(1, 0.85, 0.4))
 	box = _make_box()
-	bunker.add_child(box)
-	box.position = Vector3(0, 1.2, -3.3)
-	# console à droite en entrant
+	labo.plateau.add_child(box)
+	box.position = Vector3(0, 1.42, 0)
+	# pupitre du code, au milieu de la salle, face à l entrée
 	var cr := Node3D.new()
-	cr.position = Vector3(2.9, 0, -1.6)
-	cr.rotation.y = -PI / 2
-	bunker.add_child(cr)
-	vault_holo = _console(cr, Vector3.ZERO, "COFFRE — BUNKER 7")
+	cr.position = BatLabo.L + Vector3(0, y, 0.2)
+	labo.add_child(cr)
+	vault_holo = _console(cr, Vector3.ZERO, "CHAMBRE FROIDE")
 	vault_pt = cr.to_global(Vector3(0, 1, 1.2))
-	BuildingSkin.dress("bunker7", bunker)
-	# marche ou rampe vers le sol devant la porte (après l habillage, qui compte les pièces)
-	var front := bunker.to_global(Vector3(0, 0, 6.5))
-	var step := fy - mars.ground_y(front.x, front.z)
-	if step > 0.1:
-		var L := maxf(step * 3.0, 1.0)
-		var ang := atan2(step, L)
-		_part(bunker, _bx(Vector3(2.6, 0.3, sqrt(L * L + step * step))), BuildingSkin.worn(Color("8f8b84"), 0.0, 0.9, 0.0, 0.8), Vector3(0, -step / 2 - 0.1, 4.5 + L / 2), Vector3(ang, 0, 0))
 
 # boîte en verre : cadre métallique, filaments bleus lumineux qui ondulent à l intérieur
 var fil: Node3D
@@ -492,7 +432,7 @@ func _show_box(v: bool) -> void:
 		if c != beacon: (c as Node3D).visible = v
 
 func box_free() -> bool:
-	return carrier == null and not done and (vault_open or dropped)
+	return carrier == null and not done and ((vault_open and labo.sorti) or dropped)
 
 # un combattant prend la boîte (joueur avec □ / R, robot en passant dessus)
 func take(f: Fighter) -> void:
@@ -551,7 +491,7 @@ func _process(dt: float) -> void:
 	if knows_a and buggy: buggy.holo.reveler()
 	if not knows_a and player.alive and pp.distance_to(rover_pt) < 7.5:
 		knows_a = true
-		announce("Code du coffre : " + code_a + " — prends le rover pour aller au Bunker 7")
+		announce("Code du coffre : " + code_a + " — prends le rover pour aller au laboratoire")
 		Sfx.ui("beep", -6.0, 1.6)
 	# la boîte (invisible) suit celui qui la porte et tombe s il est détruit
 	if carrier:
@@ -576,7 +516,7 @@ func _process(dt: float) -> void:
 	_use = ""
 	if keypad.visible or not player.alive or player.frozen: return
 	if not vault_open and pp.distance_to(vault_pt) < 2.0:
-		prompt = "saisir le code du coffre"
+		prompt = "saisir le code de la chambre froide"
 		_use = "vault"
 	elif box_free() and pp.distance_to(box.global_position) < 2.6:
 		prompt = "prendre la boîte"
@@ -594,7 +534,7 @@ func use() -> void:
 		"vault":
 			_pad_kind = "vault"
 			_freeze(true)
-			keypad.open("Coffre du Bunker 7")
+			keypad.open("Chambre froide")
 		"rocket":
 			_pad_kind = "rocket"
 			_freeze(true)
@@ -618,12 +558,11 @@ func _on_code(c: String) -> void:
 	keypad.result(ok)
 	if not ok: return
 	if _pad_kind == "vault":
-		_holo_ok(vault_holo, "COFFRE — BUNKER 7
+		_holo_ok(vault_holo, "CHAMBRE FROIDE
 ACCÈS AUTORISÉ")
 		vault_open = true
-		Sfx.at("door", vault_pt, 0.0, 1.0)
-		create_tween().tween_property(grille, "rotation:y", 1.9, 1.2).set_delay(0.5)
-		get_tree().create_timer(0.9, false).timeout.connect(func() -> void: announce("Coffre ouvert : prends la boîte et apporte-la à la fusée (Pas de Tir)"))
+		labo.ouvre()
+		get_tree().create_timer(2.6, false).timeout.connect(func() -> void: announce("Chambre ouverte : prends la boîte et apporte-la à la fusée (Pas de Tir)"))
 	else:
 		_holo_ok(rocket_holo, "CONSOLE DE LANCEMENT
 SOUTE OUVERTE")
@@ -631,7 +570,7 @@ SOUTE OUVERTE")
 		Sfx.at("door", soute_pt, 0.0, 0.9)
 		create_tween().tween_property(lid, "rotation:x", -1.9, 1.0).set_delay(0.5)
 		get_tree().create_timer(0.9, false).timeout.connect(func() -> void:
-			announce("Soute ouverte : dépose la boîte !" if carrier == player else "Soute ouverte : il faut maintenant la boîte du bunker"))
+			announce("Soute ouverte : dépose la boîte !" if carrier == player else "Soute ouverte : il faut maintenant la boîte du laboratoire"))
 
 func _on_pad_closed() -> void:
 	get_tree().create_timer(0.15, false).timeout.connect(func() -> void: _freeze(false))
@@ -666,7 +605,7 @@ func mettre_de_cote() -> void:
 func objectives() -> Array:
 	return [
 		["Code du coffre : " + code_a if knows_a else "Trouver le code (rover, Cratère Rouge)", knows_a],
-		["Ouvrir le coffre du Bunker 7" + (" : code " + code_a if knows_a else " (Mine de Fer)"), vault_open],   # le code reste lisible à l étape où on le tape
+		["Ouvrir la chambre froide du laboratoire" + (" : code " + code_a if knows_a else ""), vault_open],   # le code reste lisible à l étape où on le tape
 		[_box_txt(), carrier == player or (took and carrier == null and not dropped)],
 		["Console de la fusée" + (" : code " + code_b if carrier == player else " : saisir le code"), hatch_open],
 		["Mettre la boîte dans la soute", done]]
@@ -682,7 +621,7 @@ func markers() -> Array:
 	var m := []
 	m.append([rover_pt, Ui.ORANGE, "Rover", not knows_a])
 	if not rover_base.dead: m.append([rover_base.global_position, Ui.ORANGE, "Rover", false])
-	m.append([bunker.global_position, Ui.ORANGE, "Bunker 7", false])
+	m.append([labo.global_position, Ui.ORANGE, "Laboratoire", false])
 	if carrier != player and not done:
 		m.append([box.global_position, Ui.GLACE, _box_name(), true])
 	m.append([rocket_base, Ui.ORANGE, "Fusée", carrier == player])
@@ -690,7 +629,7 @@ func markers() -> Array:
 
 func _box_name() -> String:
 	if carrier: return "Boîte (robot)"
-	if not vault_open: return "Boîte (coffre)"
+	if not vault_open: return "Boîte (laboratoire)"
 	return "Boîte"
 
 # repères affichés à l écran (HUD) : la boîte, et la prochaine étape : [position, couleur, nom]
@@ -790,7 +729,7 @@ func start_launch() -> void:
 	flame_l.position.y = 1.0
 	rocket.add_child(flame_l)
 	for z in get_tree().get_nodes_in_group("tour"): (z as LaunchTower).open_arms(2.4)
-	Sfx.ui("alarm", -10.0, 0.8)
+	Sfx.ui("reussite", 0.0, 0.8 if titre == "Défaite" else 1.0)
 
 # tube ouvert de rayon 1, de y = 0 à y = -1 : le shader lui donne sa forme
 static func _jet_mesh() -> ArrayMesh:

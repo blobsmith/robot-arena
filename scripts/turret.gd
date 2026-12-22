@@ -189,13 +189,13 @@ func _fire() -> void:
 	var d := (tp - mz).normalized()
 	d = (d + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * SPREAD).normalized()
 	var q := PhysicsRayQueryParameters3D.create(mz, mz + d * (RANGE + 10.0), 1 | 2, [get_rid()])
-	var hh := get_world_3d().direct_space_state.intersect_ray(q)
+	var hh := Ecran.rayon(get_world_3d().direct_space_state, q)
 	var pt: Vector3 = hh.position if hh else mz + d * (RANGE + 10.0)
 	var shielded: bool = hh and hh.collider is Fighter and (hh.collider as Fighter).sh > 0
 	if shielded: pt = (hh.collider as Fighter).shield_block(mz, pt)
 	Fx.tracer(mz, pt, Color(1.0, 0.55, 0.2), 1.5)
-	if hh and hh.collider is SpawnDome:
-		(hh.collider as SpawnDome).absorb(pt, DMG)
+	if hh and hh.collider.has_method("absorb"):
+		hh.collider.absorb(pt, DMG)
 	elif hh:
 		var c = hh.collider
 		if shielded: Fx.spark(pt, -d, Color(0.4, 0.75, 1.0))

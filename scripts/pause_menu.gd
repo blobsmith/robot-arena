@@ -11,8 +11,8 @@ const ITEMS := ["Reprendre", "Difficulté", "Graphismes", "Retour au menu de dé
 const PW := 480.0
 const RH := 60.0
 const AIDES := [["move", "Bouger"], ["look", "Regarder"], ["jump", "Sauter, deux fois pour voler"], ["sprint", "Courir"], ["crouch", "S'accroupir"],
-	["fire", "Tirer"], ["aim", "Viser"], ["next", "Changer d'arme"], ["use", "Recharger, utiliser"], ["build", "Construire"],
-	["reset", "Effacer ses constructions"], ["map", "Carte et mission"]]
+	["fire", "Tirer"], ["aim", "Viser"], ["next", "Changer d'arme"], ["use", "Recharger, utiliser"], ["bouclier", "Bouclier (tenir : le modeler)"],
+	["map", "Carte et mission"]]
 
 var sel := 0
 var armed := -1        # ligne en attente de confirmation

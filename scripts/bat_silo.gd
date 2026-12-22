@@ -24,8 +24,14 @@ func _ready() -> void:
 	_portique()
 	_bras()
 	_autour()
+	_eclairage()
 	_finish()
 	_plateau()
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	_applique(Vector3(-2.95, 4.55, 6.35), Vector3(0.8, 0, 0.6), 1.1, 8.0, 0.9)
+	_applique(Vector3(6.75, 3.6, 5.75), Vector3(0.85, 0, 0.55), 1.1, 8.0, 0.9)
 
 func monte(k: float) -> void:
 	plateforme.position.y = lerpf(-FOND + 0.9, SEUIL, k)

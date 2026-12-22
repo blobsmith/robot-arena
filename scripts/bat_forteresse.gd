@@ -24,7 +24,22 @@ func _ready() -> void:
 	_toit_droit()
 	_module()
 	_conduites()
+	_eclairage()
 	_finish()
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	_applique(Vector3(13.55, 4.75, 11.05), Vector3(0, 0, 1))
+	_applique(Vector3(21.6, 4.75, 11.05), Vector3(0, 0, 1))
+	_applique(Vector3(-13.55, 4.75, 11.05), Vector3(0, 0, 1))
+	_applique(Vector3(13.25, 4.75, -11), Vector3(0, 0, -1))
+	_applique(Vector3(-13.25, 4.75, -11), Vector3(0, 0, -1))
+	_applique(Vector3(-21.1, 4.75, -11), Vector3(0, 0, -1))
+	# la tour, éclairée depuis les toits
+	_projecteur(Vector3(9.5, 5.4, 8), Vector3(4.5, 20, 3))
+	_projecteur(Vector3(-9.5, 5.4, 8), Vector3(-4.5, 20, 3))
+	_projecteur(Vector3(-9.5, 5.4, -8), Vector3(-4.5, 20, -3))
+	_projecteur(Vector3(9.5, 5.4, -8), Vector3(4.5, 20, -3))
 
 func _aile(s: float) -> void:
 	var x := s * 20.5

@@ -6,7 +6,7 @@ def j(x, p=.06): return x * R.uniform(1 - p, 1 + p)
 # niveau de chaque son (dB, mesuré sur ses 50 ms les plus fortes) : c est le mixage du jeu
 NIVEAU = dict(pistol=-10.5, smg=-11, ar=-8.5, mg=-9.5, pump=-6.5, sniper=-6.5, turret=-9, laser=-9, beam_charge=-8, beam_fire=-5, reload=-15,
     hit_metal=-14, hit_dirt=-13, hitmarker=-15, bounce=-15, shield_hit=-12, dome_hit=-11, dome_break=-8, death=-10, explosion=-5, meteor=-8,
-    loin_leger=-14, loin_lourd=-11, loin_explosion=-8, step=-15, land=-10, jump=-12, build=-11, door=-10, beep=-13, alarm=-11,
+    loin_leger=-14, loin_lourd=-11, loin_explosion=-8, step=-15, land=-10, jump=-12, build=-11, ecran=-9, ecran_fin=-13, choc=-7, reussite=-13, door=-10, beep=-13, alarm=-11,
     fire=-15, drone=-13, rover_sifflement=-13, rover_effort=-12, rover_roulement=-11, borne=-14, jet=-11, rocket=-7, wind=-12, lune=-12)
 BOUCLES = ('fire', 'drone', 'rover_sifflement', 'rover_effort', 'rover_roulement', 'borne', 'jet', 'rocket', 'wind', 'lune')
 def sortie(nom, x, mono=False):
@@ -191,6 +191,55 @@ sortie('jump', saut(), mono=True)
 for v in (1, 2):
     n = N(1.0); o = st(balaye(n, 260, 72, .02, .09)) * 1.6 + st(metal(n, j(135), 12, .16, 0, .88)) * 1.1 + couches(n, [(200, 1200, .8, .03), (1200, 8000, .5, .01)])
     poser(o, piece(0, 310, .8, .06, 1.), .085); sortie(f'build_{v}', fini(echo(sat(o, 1.6), DEHORS, .16), gras=1.8, eq=(24, 38, 27, 9, 2)), mono=True)
+
+# bouclier projeté : une bourrasque se lève d un coup, puis un vent grave tourne 3 s et retombe ; à la fin, un dernier souffle
+def vent(n, l, hurle=0.):              # l : (f1, f2, enveloppe) ; hurle : le vent qui siffle un peu, grave et mouvant
+    o = np.zeros((n, 2)); t = T(n)
+    for f1, f2, e in l:
+        m = bruit(n, f1, f2, 2); c = bruit(n, f1, f2, 2); o += np.stack([m + .5 * c, m - .5 * c], 1) * e[:, None]
+    if hurle: 
+        for f in (290, 430): o += st(bruit(n, f * .94, f * 1.06, 6) * (.5 + .5 * np.sin(2 * np.pi * .7 * t + f)) ** 2 * l[1][2]) * hurle
+    return o
+def rafales(n, v, a):                  # la force du vent varie lentement, jamais pareil
+    x = bruit(n, .2, v, 3); return np.clip(1 + a * x, .25, 2)
+def monte(t, a, d): return np.where(t < a, np.sin(np.minimum(t / a, 1) * np.pi / 2) ** 2, np.exp(-np.maximum(t - a, 0) / d))
+def champ_leve():
+    n = N(3.4); t = T(n); fond = np.clip(t / .35, 0, 1) * np.clip((3.3 - t) / 1.3, 0, 1) ** 1.5
+    o = vent(n, [(45, 190, 1.3 * monte(t, .16, .40) + .55 * fond * rafales(n, 2, .35)), (190, 650, 1.2 * monte(t, .20, .34) + .42 * fond * rafales(n, 3, .45)),
+                 (650, 1900, .75 * monte(t, .24, .24) + .13 * fond * rafales(n, 4, .5)), (1900, 5200, .26 * monte(t, .26, .16) + .025 * fond)], .35)
+    return fini(echo(sat(o * .5, 1.2), DEHORS, .15), gras=1.4, eq=(20, 36, 30, 12, 3))
+sortie('ecran', champ_leve(), mono=True)
+def champ_fini():
+    n = N(1.3); t = T(n)
+    o = vent(n, [(50, 220, 1.0 * monte(t, .22, .26)), (220, 700, 1.0 * monte(t, .15, .20)), (700, 2000, .55 * monte(t, .09, .13)), (2000, 5000, .15 * monte(t, .06, .08))])
+    return fini(echo(sat(o * .5, 1.2), DEHORS, .15), gras=1.4, eq=(18, 34, 32, 13, 3))
+sortie('ecran_fin', champ_fini(), mono=True)
+
+# choc du rover contre un mur ou un robot : une masse qui s écrase, sourde, presque sans aigu ; le châssis gémit juste après
+def choc_lourd():
+    n = N(1.25)
+    o = st(sat(balaye(n, j(118), j(37), .045, j(.21)), 2.4)) * 2.3 + st(balaye(n, j(205), j(70), .03, .10)) * 1.0
+    o += couches(n, [(35, 140, 1.5, .17), (110, 420, 1.35, .085), (380, 1100, .5, .038)], .25)
+    o += st(filtre(metal(n, j(74), 6, .20, .012, .62), 0, 520)) * .75                      # tôle épaisse qui plie
+    for t0, a in ((.085, .5), (.17, .28)):                                                # la caisse retombe sur ses roues
+        o += st(balaye(n, j(92), j(42), .03, .09, .002, j(t0))) * a + couches(n, [(45, 260, .7 * a, .06, .003, t0)], .2)
+    return fini(echo(sat(o / np.abs(o).max(), 1.9), DEHORS, .16), gras=1.8, eq=(50, 38, 10, 1.6, .2))
+for v in (1, 2, 3): sortie(f'choc_{v}', choc_lourd(), mono=True)
+
+# mission réussie : un accord grave et ample qui se lève puis s éteint, posé sur un seul coup profond (ni sirène ni bip)
+def reussite():
+    n = N(6.0); t = T(n); o = np.zeros((n, 2))
+    voix = [(55.0, 1.0, 0.), (82.41, .8, .1), (110.0, .75, .2), (164.81, .55, .5), (220.0, .42, .8), (277.18, .34, 1.1), (329.63, .22, 1.4)]
+    for f, a, d in voix:
+        e = np.clip((t - d) / 1.1, 0, 1) ** 1.6 * np.exp(-np.maximum(t - 2.7, 0) / 1.15)
+        for c, k in ((0, .9975), (1, 1.0025)):
+            ph = np.cumsum(f * k * (1 + .0012 * np.sin(2 * np.pi * (.21 + .03 * d) * t + c * 2 + f))) / SR
+            x = sum(np.sin(2 * np.pi * h * ph + h) / h ** 1.9 for h in range(1, 6))
+            o[:, c] += x * a * e
+    o /= np.abs(o).max()
+    o += st(sat(balaye(n, 92, 36, .07, .55), 1.6)) * .75 + couches(n, [(40, 170, .22, .5, .004), (170, 700, .07, .3, .01)])
+    return fini(echo(o, VASTE, .55), gras=1.15, eq=(26, 36, 28, 8, 2))
+sortie('reussite', reussite())
 
 # porte pneumatique : l air fuse pendant la course (0,9 s), puis la masse de la porte frappe la butée
 def porte():

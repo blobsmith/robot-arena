@@ -18,14 +18,11 @@ var cam_roll := 0.0      # secousse du tir : l image s incline un peu, le viseur
 var fov := 72.0
 var scoped := false
 var mouse := Vector2.ZERO
-# construction
-var mats: float = 300.0          # matériaux (INF à l'entraînement), 10 par pièce
-var sel_piece := "wall"
-var ramp_rot := 0
-var on_ramp = null               # escalier sous les pieds (pour construire dans sa continuité)
-var ghost: MeshInstance3D
-var auto_build := ""             # tests automatiques
-var builds := 0
+var auto_ecran := false          # tests : bouclier relancé dès qu il est prêt
+var modele := -1.0               # depuis combien de temps ○ est tenu (-1 : non)
+var forme := Ecran.MUR           # forme choisie avec le regard
+var apercu: MeshInstance3D
+var ecran_non := 0.0             # l indicateur clignote : pas encore rechargé
 var on_ice := false              # sur la glace du lac : on glisse
 # double saut : contre un mur on grimpe aux réacteurs, sinon poussée vers l avant
 const CLIMB_SPEED := 6.5
@@ -61,30 +58,6 @@ var near_pick: Pickup = null     # arme au sol à portée
 var near_door: SlideDoor = null  # porte de bâtiment à portée
 var near_vehicle: Buggy = null   # rover à portée (on peut monter)
 var riding: Buggy = null         # buggy où l on est assis
-
-func _try_build(t: String) -> void:
-	if mats < 10: return
-	var b := Build.build(Build.plan(self, t, ramp_rot, on_ramp), "p")
-	if b:
-		if mats != INF: mats -= 10
-		builds += 1
-		Sfx.at("build", b.global_position, -2.0)
-		_rumble(0.15, 0.1, 0.03)
-
-# fantôme bleu (ou rouge si impossible) de la pièce qui serait posée
-func _update_ghost() -> void:
-	if ghost == null:
-		ghost = MeshInstance3D.new()
-		ghost.top_level = true
-		ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(ghost)
-	ghost.visible = building and alive
-	if not ghost.visible: return
-	var p := Build.plan(self, sel_piece, ramp_rot, on_ramp)
-	var g := Build.geometry(p)
-	ghost.mesh = g[0]
-	ghost.global_transform = g[2]
-	ghost.material_override = Build.ghost_mat(Build.can_build(p) and mats >= 10)
 
 func _ready() -> void:
 	humain = true
@@ -172,7 +145,9 @@ func revive(pos: Vector3) -> void:
 	sh = 50
 	cur = ""
 	reload_t = 0.0
-	building = false
+	surs.clear()
+	ancre = Vector3.INF
+	modele = -1.0
 	give_start()
 
 # action proposée avec □ / R (affichée par le HUD)
@@ -248,52 +223,54 @@ func _physics_process(dt: float) -> void:
 	yaw -= lx
 	pitch = clampf(pitch - ly, -1.45, 1.45)
 
-	# --- mode construction (○) : R2 mur · L2 escalier · R1 sol · L1 toit · □ pivoter l'escalier
-	if Input.is_action_just_pressed("build"):
-		building = not building
-		reload_t = 0.0
-	if Input.is_action_just_pressed("reset") and mats == INF: Build.clear_owner("p")
+	# --- bouclier (○) : appui court, un mur ; tenu, on le modèle avec le regard et il part quand on relâche
+	ecran_non = maxf(0.0, ecran_non - dt)
+	if auto_ecran: leve_ecran()
+	if Input.is_action_just_pressed("bouclier"):
+		if charges >= 1.0:
+			modele = 0.0
+			forme = Ecran.MUR
+		else: ecran_non = 0.4
+	if modele >= 0.0:
+		modele += dt
+		if modelage(): forme = Ecran.regard(pitch, forme)
+		if not Input.is_action_pressed("bouclier"):
+			modele = -1.0
+			if leve_ecran(forme): _rumble(0.35, 0.3, 0.12)
+	_montre()
 	var w := wpn()
 	var gunh: bool = w.has("dmg")
-	if building:
-		aiming = false
-		scoped = false
-		for pair in [["fire", "wall"], ["aim", "ramp"], ["next", "floor"], ["prev", "cone"]]:
-			if _act(pair[0]) or (auto_build == pair[1]):
-				sel_piece = pair[1]
-				_try_build(pair[1])
-		if Input.is_action_just_pressed("reload"): ramp_rot = (ramp_rot + 1) % 4
-	else:
-		if Input.is_action_just_pressed("next"): next_slot(1)
-		if Input.is_action_just_pressed("prev"): next_slot(-1)
-		aiming = (_act("aim") or auto_aim) and gunh and reload_t <= 0
-		scoped = aiming and w.get("scope", false)
-		near_pick = null
-		var pd := 2.2
-		for n in get_tree().get_nodes_in_group("pickups"):
-			var d := (n as Node3D).global_position.distance_to(global_position)
-			if d < pd:
-				pd = d
-				near_pick = n
-		near_door = null
-		for n in get_tree().get_nodes_in_group("doors"):
-			if (n as SlideDoor).near(global_position) and not (n as SlideDoor).locked:
-				near_door = n
+	_recharge_vides(dt)
+	if Input.is_action_just_pressed("next"): next_slot(1)
+	if Input.is_action_just_pressed("prev"): next_slot(-1)
+	aiming = (_act("aim") or auto_aim) and gunh and reload_t <= 0
+	scoped = aiming and w.get("scope", false)
+	near_pick = null
+	var pd := 2.2
+	for n in get_tree().get_nodes_in_group("pickups"):
+		var d := (n as Node3D).global_position.distance_to(global_position)
+		if d < pd:
+			pd = d
+			near_pick = n
+	near_door = null
+	for n in get_tree().get_nodes_in_group("doors"):
+		if (n as SlideDoor).near(global_position) and not (n as SlideDoor).locked:
+			near_door = n
+			break
+	near_vehicle = null
+	if not riding:
+		for n in get_tree().get_nodes_in_group("vehicles"):
+			if (n as Buggy).can_ride(self):
+				near_vehicle = n
 				break
-		near_vehicle = null
-		if not riding:
-			for n in get_tree().get_nodes_in_group("vehicles"):
-				if (n as Buggy).can_ride(self):
-					near_vehicle = n
-					break
-		if Input.is_action_just_pressed("reload"):
-			if riding: riding.dismount()
-			elif endgame and endgame.prompt != "": endgame.use()
-			elif near_pick: near_pick.collect(self)
-			elif near_door: near_door.toggle()
-			elif near_vehicle: near_vehicle.mount(self)
-			else: start_reload()
-	if not building and (_act("fire") or auto_fire):
+	if Input.is_action_just_pressed("reload"):
+		if riding: riding.dismount()
+		elif endgame and endgame.prompt != "": endgame.use()
+		elif near_pick: near_pick.collect(self)
+		elif near_door: near_door.toggle()
+		elif near_vehicle: near_vehicle.mount(self)
+		else: start_reload()
+	if _act("fire") or auto_fire:
 		if w.get("auto", false) or Input.is_action_just_pressed("fire") or auto_fire:
 			if shoot(cam.global_position, _aim_dir(), cam_t, aiming):
 				var big: bool = w.has("pel") or w.has("scope")
@@ -336,7 +313,7 @@ func _physics_process(dt: float) -> void:
 	if mag < 0.2: sprint = false
 	var fwd := -my >= mag * 0.7
 	if has_flag: sprint = false        # le drapeau est encombrant
-	var sprinting := sprint and fwd and not aiming and not (not building and _act("fire") and gunh)
+	var sprinting := sprint and fwd and not aiming and not (_act("fire") and gunh)
 	if Input.is_action_just_pressed("crouch"):
 		crouch = not crouch
 		if crouch: sprint = false
@@ -386,12 +363,11 @@ func _physics_process(dt: float) -> void:
 	if climb_t >= 0.0: _climb(dt)
 	_update_jets(dt)
 	move_and_slide()
-	on_ramp = null
+	_debloque(Vector2(v.x, v.z), dt)
 	on_ice = false
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		var o := c.get_collider()
-		if o is Build.BuildPiece and o.kind == "ramp" and c.get_normal().y > 0.5: on_ramp = o
 		if o is Node and (o as Node).is_in_group("ice") and c.get_normal().y > 0.5: on_ice = true
 
 	var hv := Vector2(get_real_velocity().x, get_real_velocity().z)
@@ -434,6 +410,71 @@ func _air_action(mx: float, my: float) -> void:
 		boost_dir = dir
 		velocity.y = maxf(velocity.y, 0.0) * 0.4 + 7.5   # vraie impulsion vers le haut
 		Sfx.at("jump", global_position, -2.0, 0.8)
+
+# sécurité : coincé dans un recoin. S il pousse dans tous les sens pendant 4 s sans avancer, retour au dernier endroit libre
+var surs: Array[Vector3] = []       # derniers endroits où il a marché, tous les 2 m
+var ancre := Vector3.INF
+var ancre_t := 0.0
+var ancre_cotes := 0                # directions essayées (un bit par quart de tour)
+func _debloque(v: Vector2, dt: float) -> void:
+	var p := global_position
+	if is_on_floor() and (surs.is_empty() or surs[-1].distance_to(p) > 2.0):
+		surs.append(p)
+		if surs.size() > 8: surs.pop_front()
+	if ancre.distance_to(p) > 0.9:
+		ancre = p
+		ancre_t = 0.0
+		ancre_cotes = 0
+	if v.length() < 1.0: return
+	ancre_t += dt
+	ancre_cotes |= 1 << (int(floorf(v.angle() / (PI / 2))) & 3)
+	if ancre_t < 4.0 or ancre_cotes != 15: return
+	for i in range(surs.size() - 1, -1, -1):
+		if surs[i].distance_to(p) < 1.8: continue
+		global_position = surs[i] + Vector3.UP * 0.1
+		velocity = Vector3.ZERO
+		surs.resize(i)
+		ancre = Vector3.INF
+		Sfx.at("beep", global_position, -4.0, 1.3, 5.0)
+		return
+
+# une arme vide se recharge toute seule, sans attendre qu on tire ; celle qui est rangée aussi
+var range_t := 0.0
+func _recharge_vides(dt: float) -> void:
+	var it = cur_item()
+	if it != null and it.has("mag") and it.mag <= 0 and beam_t <= 0.0: start_reload()
+	var vide := -1
+	for i in range(1, inv.size()):
+		if i != slot and inv[i] != null and inv[i].has("mag") and inv[i].mag <= 0: vide = i
+	if vide < 0:
+		range_t = 0.0
+		return
+	range_t += dt
+	var st := Weapons.stat(inv[vide])
+	if range_t < float(st.rel): return
+	range_t = 0.0
+	var n := int(minf(st.mag, reserve(st.ammo)))
+	inv[vide].mag += n
+	if not ammo_inf: ammo[st.ammo] -= n
+
+# ○ tenu assez longtemps : la forme se choisit (dans le rover, toujours un mur)
+func modelage() -> bool: return modele > Ecran.SEUIL and not riding
+
+# la forme choisie, en transparence là où elle ira
+func _montre() -> void:
+	var v := alive and modelage()
+	if apercu: apercu.visible = v
+	if not v: return
+	if apercu == null:
+		apercu = MeshInstance3D.new()
+		apercu.top_level = true
+		apercu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(apercu)
+	if apercu.get_meta("forme", -1) != forme:
+		apercu.set_meta("forme", forme)
+		apercu.mesh = Ecran._fabrique(forme)[0]
+		apercu.material_override = Ecran.matiere(Ecran.BLEU, forme, true)
+	apercu.global_transform = Ecran.pose(self, forme)
 
 func _no_fuel() -> void:
 	fuel_deny = 0.8
@@ -542,7 +583,6 @@ func _set_height(nh: float) -> void:
 func _process(dt: float) -> void:
 	animate(dt)
 	_place_jets()
-	_update_ghost()
 	# caméra : derrière l'épaule droite, rapprochée si un mur gêne (comme updateCam en JS)
 	var f := _aim_dir()
 	var r := Vector3(-cos(yaw), 0, sin(yaw))

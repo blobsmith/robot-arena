@@ -3,32 +3,37 @@ extends Fighter
 # Robots ennemis (IA portée de la version JavaScript : updateBot, botPick, botReact).
 # Ils repèrent la cible visible la plus proche, tournent vers elle à vitesse limitée, tirent en rafales,
 # se décalent de côté et sautent quand ils sont bloqués.
-# 4 types (même squelette Mixamo) : taille, carrure, peinture, armes, vie, tactique et CAPACITÉ différentes :
+# 6 types (même squelette Mixamo) : taille, carrure, peinture, armes, vie, tactique et CAPACITÉ différentes :
 #   Éclaireur : sprints éclair et grands bonds, fonce au contact — ne construit pas
 #   Soldat    : le seul bâtisseur, pose murs et sols quand on le touche
 #   Tireur    : s accroupit et s immobilise pour viser (très précis), puis change de position — ne construit pas
-#   Colosse   : très résistant, ne saute pas, ses tirs font x3 aux constructions — ne construit pas
+#   Colosse   : très résistant, ne saute pas, longues rafales
 #   Commando  : robot militaire, lance des grenades en cloche (même derrière un mur) — ne construit pas
+#   R07       : armure lourde, avance au contact avec son fusil à pompe
 
 const KINDS := {
 	"eclaireur": {"n": "Éclaireur", "height": 1.9, "h": 1.8, "hc": 1.3, "r": 0.4, "bulk": 0.9,
-		"hp": 75, "sh": 0, "speed": 9.5, "near": 3.0, "far": 10.0, "err": 0.05, "build": 0.0, "jump": 0.45,
+		"hp": 75, "sh": 0, "speed": 9.5, "near": 3.0, "far": 10.0, "err": 0.05, "ecran": 0.12, "jump": 0.45,
 		"guns": [["smg", 1], ["pump", 1]], "paint": [0.13, 0.85, 0.92],
 		"model": "res://assets/persos/saddy/saddy.fbx"},
 	"soldat": {"n": "Soldat", "height": 2.4, "h": 2.3, "hc": 1.6, "r": 0.48, "bulk": 1.0,
-		"hp": 100, "sh": 50, "speed": 7.5, "near": 8.0, "far": 30.0, "err": 0.05, "build": 0.7, "jump": 0.3,
+		"hp": 100, "sh": 50, "speed": 7.5, "near": 8.0, "far": 30.0, "err": 0.05, "ecran": 0.35, "jump": 0.3,
 		"guns": [["ar", 1], ["pistol", 0]], "paint": [0.6, 0.55, 0.75]},
 	"tireur": {"n": "Tireur d'élite", "height": 2.4, "h": 2.3, "hc": 1.6, "r": 0.48, "bulk": 0.92,
-		"hp": 90, "sh": 0, "speed": 6.6, "near": 35.0, "far": 90.0, "err": 0.015, "build": 0.0, "jump": 0.0,
+		"hp": 90, "sh": 0, "speed": 6.6, "near": 35.0, "far": 90.0, "err": 0.015, "ecran": 0.2, "jump": 0.0,
 		"guns": [["sniper", 2], ["pistol", 1]], "paint": [0.3, 0.5, 0.42]},
 	"colosse": {"n": "Colosse", "height": 3.2, "h": 3.05, "hc": 2.2, "r": 0.75, "bulk": 1.0,
-		"hp": 220, "sh": 100, "speed": 5.0, "near": 6.0, "far": 25.0, "err": 0.07, "build": 0.0, "jump": 0.0,
+		"hp": 220, "sh": 100, "speed": 5.0, "near": 6.0, "far": 25.0, "err": 0.07, "ecran": 0.12, "jump": 0.0,
 		"guns": [["minigun", 2], ["mg", 1]], "paint": [0.05, 0.15, 0.42],
 		"model": "res://assets/persos/mrv03/mrv03.fbx"},
 	"commando": {"n": "Commando", "height": 2.3, "h": 2.2, "hc": 1.55, "r": 0.46, "bulk": 1.0,
-		"hp": 110, "sh": 25, "speed": 7.8, "near": 7.0, "far": 26.0, "err": 0.045, "build": 0.0, "jump": 0.35,
+		"hp": 110, "sh": 25, "speed": 7.8, "near": 7.0, "far": 26.0, "err": 0.045, "ecran": 0.25, "jump": 0.35,
 		"guns": [["ar", 2], ["pump", 1]], "paint": [0.25, 0.0, 1.0],
 		"model": "res://assets/persos/militaire/militaire.fbx"},
+	"r07": {"n": "R07", "height": 2.35, "h": 2.25, "hc": 1.6, "r": 0.6, "bulk": 1.0,
+		"hp": 130, "sh": 50, "speed": 7.0, "near": 4.0, "far": 14.0, "err": 0.05, "ecran": 0.3, "jump": 0.2,
+		"guns": [["pump", 2], ["ar", 1]], "paint": [0.0, 0.0, 1.0],
+		"model": "res://assets/persos/r07/r07.scn"},
 }
 const TURN := 5.0         # vitesse de rotation (difficulté « Normal » en JS)
 const REACT := 0.75
@@ -51,6 +56,8 @@ var burst := 0
 var pause_t := 0.0
 var react := 0.0
 var bcd := 0.0
+var ecran_cd := 0.0      # avant de pouvoir relever son bouclier
+var abri_t := 0.0        # reste derrière son bouclier
 var stuck := 0.0
 var dash_t := 0.0       # éclaireur : durée du sprint éclair en cours
 var dash_cd := 2.0
@@ -171,20 +178,17 @@ func damage(dmg: int, att: Fighter, head: bool) -> void:
 	if alive and att and att != self and not allied(att):
 		target = att
 		mem = 5.0
-		_react_build(att)
+		_react_ecran(att)
 
-# pose un mur entre lui et l'attaquant (botReact)
-func _react_build(att: Fighter) -> void:
-	if bcd > 0 or randf() > K.build: return
-	bcd = randf_range(2.5, 5.0)
-	var y0 := yaw
-	var p0 := pitch
-	yaw = atan2(att.global_position.x - global_position.x, att.global_position.z - global_position.z)
-	pitch = 0.0
-	Build.build(Build.plan(self, "wall", 0, null), "b")
-	if randf() < 0.3: Build.build(Build.plan(self, "floor", 0, null), "b")
-	yaw = y0
-	pitch = p0
+# touché par quelqu un qu il a devant lui : il lève parfois son bouclier (ecran : chance à chaque fois, voir KINDS)
+func _react_ecran(att: Fighter) -> void:
+	if bcd > 0 or ecran_cd > 0.0: return
+	bcd = 0.8
+	var v := att.global_position - global_position
+	if absf(wrapf(atan2(v.x, v.z) - yaw, -PI, PI)) > 0.9 or v.length() < 3.0: return
+	if randf() > K.ecran * [0.6, 1.0, 1.4][Settings.difficulty] or not leve_ecran(): return
+	abri_t = 2.6
+	ecran_cd = randf_range(13.0, 17.0)      # moins souvent que le joueur
 
 func shield_max() -> int: return max_sh
 func hp_max() -> int: return max_hp
@@ -212,6 +216,8 @@ func _physics_process(dt: float) -> void:
 		_exit_module(dt)
 		return
 	bcd -= dt
+	ecran_cd -= dt
+	abri_t -= dt
 	mem -= dt
 	think -= dt
 	cap_t -= dt
@@ -313,6 +319,9 @@ func _physics_process(dt: float) -> void:
 		var f := Vector2(sin(yaw), cos(yaw))
 		var r := Vector2(-cos(yaw), sin(yaw))
 		var side := 0.0 if crouch else (0.4 if kind == "colosse" else 0.8)
+		if abri_t > 0.0:      # reste à l abri derrière son bouclier
+			fwd = 0.0
+			side *= 0.25
 		mv = f * fwd + r * strafe * side
 		if duel and duel.fonce(self):      # avance vers l objectif sans cesser de se battre
 			var o := _vers(wx, wz)
@@ -420,7 +429,7 @@ func _pres_module() -> SpawnModule:
 # direction à suivre pour rejoindre (x, z) : tout droit, sauf autour et à l intérieur de l usine de robots et de la station, et autour de l usine de pompage
 func _vers(x: float, z: float) -> Vector2:
 	var p := Vector2(global_position.x, global_position.z)
-	return BatRaffinerie.chemin(p, BatStation.chemin(p, BatRobots.chemin(p, Vector2(x, z)))) - p
+	return BatLabo.chemin(p, BatRaffinerie.chemin(p, BatStation.chemin(p, BatRobots.chemin(p, Vector2(x, z))))) - p
 
 # deux camps : un robot qui n avance plus vers son but s écarte franchement pendant 2 s
 func _degage(dt: float) -> void:
@@ -464,11 +473,6 @@ func _exit_module(dt: float) -> void:
 	spd = lerpf(spd, hv.length(), 0.25)
 	if hv.length() > 0.05: mdir = wrapf(atan2(hv.x, hv.y) - yaw, -PI, PI)
 	air_t = 0.0 if is_on_floor() else air_t + dt
-
-# colosse : ses tirs abîment 3 fois plus les constructions
-func _apply_hit(hh: Dictionary, dmg: float, melee := false) -> void:
-	if kind == "colosse" and hh.collider is Build.BuildPiece: dmg *= 3.0
-	super(hh, dmg, melee)
 
 func _set_h(nh: float) -> void:
 	if is_equal_approx(nh, h): return

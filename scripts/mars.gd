@@ -17,7 +17,7 @@ const DUNES := Vector2(-115, 110)
 # zones nommées : [nom, centre, rayon] (le nom s affiche quand on y entre)
 const ZONES := [["Base Arès", BASE, 46.0], ["Pas de Tir", Vector2(-60, -122), 44.0],
 	["Usine de Robots", CENTRE, 42.0], ["Mine de Fer", Vector2(-10, 140), 38.0], ["Cratère Rouge", Vector2(20, -130), 34.0],
-	["Mer de Dunes", Vector2(-115, 110), 75.0], ["Lac Gelé", Vector2(95, -75), 46.0], ["Station de Transmission", STATION - Vector2(0, 3), 43.0], ["Usine de Pompage", RAFF, 31.0]]
+	["Laboratoire Cryogénique", LABO, 29.0], ["Mer de Dunes", Vector2(-115, 110), 75.0], ["Lac Gelé", Vector2(95, -75), 46.0], ["Station de Transmission", STATION - Vector2(0, 3), 43.0], ["Usine de Pompage", RAFF, 31.0]]
 # couleurs et lumière de chaque planète (Settings.planet)
 const LOOKS := [
 	{"sky_top": Color("8a5a3c"), "sky_hor": Color("d9a878"), "sky_bot": Color("5a3420"), "fog": Color("cf9a6c"), "fog_d": 0.0055,
@@ -46,7 +46,8 @@ const SPAWNS := [Vector2(17.336, 13.545), Vector2(-18.021, -12.619), Vector2(-17
 const SORTIES := ["usine", "usine", "usine", "hangar", "usine", "silo", "berceau", "hangar", "hangar", "silo", "silo", "berceau"]
 const PLACES := {"berceau": [11.0, 17.0, 0.0], "silo": [16.0, 22.0, 0.0], "hangar": [18.5, 25.0, 1.0]}
 const TURRETS := [Vector2(55, 22), Vector2(55, 72), Vector2(-46, -104), Vector2(-2, 112), Vector2(36, -128)]
-const BUNKER := Vector2(-60, 160)
+const LABO := Vector2(-63, 163)      # laboratoire cryogénique (on y prend la boîte) ; façade au soleil (-X), voir BatLabo
+const LABO_SOL := Rect2(-77, 132, 32, 56)
 const USINE := Vector2(26, 144)       # usine de la mine, dos à la falaise, façade vers la fosse (-X)
 const USINE_SOL := Rect2(10, 122, 25, 42)      # sol aplani dessous
 const STATION := Vector2(130, 126)     # station de transmission, tournée comme la forteresse : façade au soleil (-X)
@@ -167,7 +168,7 @@ func _raw(x: float, z: float) -> float:
 func in_zone_build(x: float, z: float) -> bool:
 	var p := Vector2(x, z)
 	if _built.size() and _built[clampi(roundi(z) + MAP, 0, N - 1) * N + clampi(roundi(x) + MAP, 0, N - 1)]: return true
-	return p.distance_to(CENTRE) < 43 or p.distance_to(BASE) < 48 or STATION_SOL.has_point(p) or RAFF_SOL.has_point(p) or p.distance_to(CAMION) < 11 or p.distance_to(PAD) < 58 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
+	return p.distance_to(CENTRE) < 43 or p.distance_to(BASE) < 48 or STATION_SOL.has_point(p) or RAFF_SOL.has_point(p) or LABO_SOL.grow(4.0).has_point(p) or p.distance_to(CAMION) < 11 or p.distance_to(PAD) < 58 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
 
 func zone_at(x: float, z: float) -> String:
 	for zn in ZONES:
@@ -228,6 +229,8 @@ func _terrain() -> void:
 	if lune():
 		for e in [["rock_c", "rocaille_couleur"], ["rock_n", "rocaille_relief"]]:
 			mat.set_shader_parameter(e[0], load(SOL_LUNE + e[1] + ".webp"))
+		for e in [["crat_n", "crateres_n"], ["grain_n", "poussiere_n"], ["sol", "sol"]]:
+			mat.set_shader_parameter(e[0], load(BuildingSkin.FIN + e[1] + ".png"))
 	mat.set_shader_parameter("detail", detail_tex)
 	mat.set_shader_parameter("lake_c", LAKE)
 	mat.set_shader_parameter("lake_r", LAKE_R)
@@ -261,7 +264,6 @@ func _plots() -> void:
 		if SORTIES[i] == "usine": continue
 		var e: Array = PLACES[SORTIES[i]]
 		l.append([SPAWNS[i] - SPAWNS[i].normalized() * e[2], e[0], e[1]])
-	l.append([BUNKER, 9.0, 15.0])
 	l.append([CAMION, 10.0, 15.0])
 	for e: Array in l:
 		var c: Vector2 = e[0]
@@ -295,6 +297,8 @@ func _plots() -> void:
 			if d < 1.0: _built[j * N + i] = 1
 	_terrasse(STATION_SOL, INF)
 	_terrasse(RAFF_SOL, RAFF_Y)
+	var vb: Vector2 = SPAWNS[11]      # le berceau est juste à côté : même hauteur, sinon son sol pencherait
+	_terrasse(LABO_SOL, heights[(roundi(vb.y) + MAP) * N + roundi(vb.x) + MAP])
 	# fosses des silos : le sol passe sous le fond ; la paroi et le mur cachent la pente
 	for n in SPAWNS.size():
 		if SORTIES[n] != "silo": continue
@@ -311,7 +315,7 @@ func _terrasse(sol: Rect2, y: float) -> void:
 		for i in range(int(sol.position.x) + MAP, int(sol.end.x) + MAP): hm.append(heights[j * N + i])
 	hm.sort()
 	if y == INF: y = hm[hm.size() / 2]
-	for j in range(int(sol.position.y) - 14 + MAP, int(sol.end.y) + 15 + MAP):
+	for j in range(int(sol.position.y) - 14 + MAP, mini(int(sol.end.y) + 15 + MAP, N)):
 		for i in range(int(sol.position.x) - 14 + MAP, int(sol.end.x) + 15 + MAP):
 			var p := Vector2(i - MAP, j - MAP)
 			if lake_d(p.x, p.y) < 1.12 or p.distance_to(BASE) < 43.0: continue
@@ -467,10 +471,15 @@ func _lake() -> void:
 		add_child(b)
 
 # ---------------- rochers : maillages de sphères déformées, gros avec collision, petits en masse
-func _rock_mesh(seed: int) -> Array:
+# fin : gros rochers vus de près, cassés par des faces planes aux arêtes émoussées
+func _rock_mesh(seed: int, fin := false) -> Array:
 	var sm := SphereMesh.new()
-	sm.radial_segments = 10
-	sm.rings = 6
+	sm.radial_segments = 40 if fin else 10
+	sm.rings = 24 if fin else 6
+	var rr := RandomNumberGenerator.new()
+	rr.seed = seed
+	var faces: Array[Plane] = []
+	for i in 13: faces.append(Plane(Vector3(rr.randfn(), rr.randfn() * 0.8, rr.randfn()).normalized(), rr.randf_range(0.30, 0.44)))
 	var a := sm.get_mesh_arrays()
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var rn := FastNoiseLite.new()
@@ -479,6 +488,10 @@ func _rock_mesh(seed: int) -> Array:
 	for i in v.size():
 		var p := v[i]
 		p *= 1.0 + 0.38 * rn.get_noise_3dv(p * 1.3)
+		for f in faces:
+			var e := f.normal.dot(p) - f.d
+			if e > 0.0: p -= f.normal * e * 0.92
+		if fin: p *= 1.0 + 0.05 * rn.get_noise_3dv(p * 7.0) + 0.025 * rn.get_noise_3dv(p * 19.0)
 		p.y *= 0.62
 		if p.y < -0.25: p.y = -0.25 - (p.y + 0.25) * 0.2   # base aplatie, posée au sol
 		v[i] = p
@@ -488,24 +501,49 @@ func _rock_mesh(seed: int) -> Array:
 	arr[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
 	var st := SurfaceTool.new()
 	st.create_from_arrays(arr)
-	st.deindex()
+	if not fin: st.deindex()
 	st.generate_normals()
 	return [st.commit(), v]
 
 func _rocks() -> void:
+	if lune():
+		var r := ShaderMaterial.new()
+		r.shader = load("res://shaders/roche.gdshader")
+		r.set_shader_parameter("rock_c", load(SOL_LUNE + "rocaille_couleur.webp"))
+		r.set_shader_parameter("rock_n", load(SOL_LUNE + "rocaille_relief.webp"))
+		r.set_shader_parameter("grain_n", load(BuildingSkin.FIN + "poussiere_n.png"))
+		r.set_shader_parameter("teinte", look().rock)
+		_seme(r)
+		return
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = detail_tex
 	mat.albedo_color = look().rock
-	if lune():
-		mat.normal_enabled = true
-		mat.albedo_texture = load(SOL_LUNE + "rocaille_couleur.webp")
-		mat.normal_texture = load(SOL_LUNE + "rocaille_relief.webp")
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 0.25
 	mat.roughness = 0.9
+	_seme(mat)
+
+# pose un rocher de taille sc dans la pente : incliné comme le sol, enfoncé tant qu un bord reste en l air
+static func pose_rocher(sol: Callable, x: float, z: float, tour: float, sc: float) -> Transform3D:
+	var r := 0.42 * sc
+	var y: float = sol.call(x, z)
+	var n := Vector3(sol.call(x - r, z) - sol.call(x + r, z), 2.0 * r, sol.call(x, z - r) - sol.call(x, z + r)).normalized()
+	var b := Basis(Vector3.UP, tour)
+	var axe := Vector3.UP.cross(n)
+	if axe.length() > 0.001: b = Basis(axe.normalized(), Vector3.UP.angle_to(n)) * b
+	var bas := 0.0
+	for i in 8:
+		var q := b * (Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)) * r)
+		bas = minf(bas, float(sol.call(x + q.x, z + q.z)) - y - q.y)
+	return Transform3D(b, Vector3(x, y - 0.15 * sc + bas, z))
+
+func _seme(mat: Material) -> void:
 	var meshes := []
-	for s in 5: meshes.append(_rock_mesh(40 + s))
+	var fins := []
+	for s in 5:
+		meshes.append(_rock_mesh(40 + s))
+		fins.append(_rock_mesh(40 + s, true)[0])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
 	# gros rochers (on peut s'y abriter)
@@ -515,14 +553,14 @@ func _rocks() -> void:
 		var z := rng.randf_range(-185, 185)
 		if in_zone_build(x, z) or lake_d(x, z) < 1.1: continue
 		placed += 1
-		var pick: Array = meshes[rng.randi() % meshes.size()]
+		var choix := rng.randi() % meshes.size()
+		var pick: Array = meshes[choix]
 		var sc := rng.randf_range(1.0, 3.6)
 		var b := StaticBody3D.new()
 		b.add_to_group("rocks")
-		b.position = Vector3(x, ground_y(x, z) - 0.15 * sc, z)
-		b.rotation.y = rng.randf() * TAU
+		b.transform = pose_rocher(ground_y, x, z, rng.randf() * TAU, sc)
 		var m := MeshInstance3D.new()
-		m.mesh = pick[0]
+		m.mesh = fins[choix]
 		m.scale = Vector3.ONE * sc
 		m.material_override = mat
 		b.add_child(m)
@@ -545,7 +583,7 @@ func _rocks() -> void:
 			var z := rng.randf_range(-195, 195)
 			if lake_d(x, z) < 1.0: x += 90.0
 			var sc := rng.randf_range(0.08, 0.5)
-			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, ground_y(x, z) - 0.05 * sc, z))
+			var t := pose_rocher(ground_y, x, z, rng.randf() * TAU, sc).scaled_local(Vector3.ONE * sc)
 			mm.set_instance_transform(i, t)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm

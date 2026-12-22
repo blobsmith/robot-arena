@@ -139,8 +139,7 @@ func _draw() -> void:
 	_degats()
 	_viseur(S / 2, S)
 	_constantes(S)
-	if player.building: _construction(S)
-	else: _armes(S)
+	_armes(S)
 	_mission(S)
 	if duel:
 		_allies(S)
@@ -167,6 +166,14 @@ func _constantes(S: Vector2) -> void:
 	Ui.txt(self, Vector2(r.end.x - 18, y + 31), str(player.sh), 22, bouc, 1, true)
 	Ui.icone(self, "vie", Vector2(x - 17, y + 50), 7.5, cv)
 	Ui.barre(self, Rect2(x, y + 40, w, 20), player.hp / 100.0, cv, 4, _vie)
+	# boucliers à projeter : trois charges
+	var re := Rect2(r.end.x + 10, r.position.y, 172, 40)
+	var ce := Ui.GLACE if player.charges >= 1.0 else Color(Ui.CLAIR, 0.45)
+	if player.ecran_non > 0.0 and fmod(player.ecran_non, 0.2) > 0.1: ce = Ui.ROUGE
+	Ui.plaque(self, re)
+	Ui.icone(self, "bouclier", re.position + Vector2(24, 20), 10, ce)
+	Ui.barre(self, Rect2(re.position + Vector2(44, 15), Vector2(78, 10)), player.charges / Ecran.CHARGES, ce, Ecran.CHARGES)
+	Ui.touche(self, re.position + Vector2(132, 20), "bouclier", 24.0, 1.0 if player.charges >= 1.0 else 0.45)
 	if player.riding and is_instance_valid(player.riding):      # état du rover, à côté
 		var k := clampf(float(player.riding.hp) / Buggy.HP, 0.0, 1.0)
 		var cr := Ui.CLAIR if k > 0.4 else Ui.ORANGE.lerp(Ui.ROUGE, 0.5 + 0.5 * sin(t * 9.0))
@@ -249,32 +256,24 @@ func _armes(S: Vector2) -> void:
 			Ui.txt(self, Vector2(r.end.x - 14, r.position.y + 42), str(it.mag), 26, Color(cm, 0.85 * a), 1, true)
 			Ui.touche(self, Vector2(r.position.x, r.position.y - 20), "next", 24.0, 0.8 * a)
 
-# --- construction
-func _construction(S: Vector2) -> void:
-	var P := [["wall", "Mur"], ["ramp", "Escalier"], ["floor", "Sol"], ["cone", "Toit"]]
-	var bw := 104.0
-	var x0 := S.x - Ui.MARGE - 4 * bw - 30
-	var y0 := S.y - Ui.MARGE - 96
-	for i in 4:
-		var r := Rect2(x0 + i * (bw + 10), y0, bw, 96)
-		var on: bool = P[i][0] == player.sel_piece
-		Ui.plaque(self, r, Color(Ui.ENCRE, 0.78 if on else 0.5))
-		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
-		Ui.icone(self, P[i][0], r.position + Vector2(bw / 2, 36), 18, Ui.ORANGE if on else Ui.CLAIR)
-		Ui.txt(self, r.position + Vector2(bw / 2, 80), P[i][1], 17, Ui.CLAIR if on else Ui.GRIS, 0, true)
-		Ui.touche(self, Vector2(r.get_center().x - Ui.larg_touche(P[i][0], 24.0) / 2, y0 - 20), P[i][0], 24.0)
-	var m := "∞" if is_inf(player.mats) else str(int(player.mats))
-	Ui.txt(self, Vector2(x0, y0 - 50), "Bois " + m, 22, Ui.CLAIR, -1, true, true)
-	Ui.aides(self, Vector2(S.x - Ui.MARGE, y0 - 58), [["use", "pivoter"], ["build", "combat"]], 16, 1.0, 1)
+# --- ○ tenu : les trois formes, choisies avec le regard (en haut la rampe, en face le mur, en bas l étage)
+func _modelage(c: Vector2) -> void:
+	for i in 3:
+		var f: int = [Ecran.RAMPE, Ecran.MUR, Ecran.ETAGE][i]
+		var oui: bool = player.forme == f
+		var r := Rect2(c + Vector2(150, -69 + i * 48), Vector2(136 if oui else 122, 42))
+		Ui.plaque(self, r, Color(Ui.ENCRE, 0.8 if oui else 0.5))
+		if oui: draw_rect(Rect2(r.position + Vector2(0, 8), Vector2(4, 34)), Ui.GLACE)
+		var col := Ui.GLACE if oui else Color(Ui.CLAIR, 0.55)
+		Ui.icone(self, ["mur", "rampe", "etage"][f], r.position + Vector2(28, 21), 11, col)
+		Ui.txt(self, r.position + Vector2(52, 28), Ecran.NOMS[f], 20 if oui else 18, col, -1, true)
 
 # --- viseur, touche et rechargement
 func _viseur(c: Vector2, S: Vector2) -> void:
 	if not player.alive: return
+	if player.modelage(): _modelage(c)
 	var w := player.wpn()
-	if player.building:
-		draw_circle(c, 4, Color(0, 0, 0, 0.5))
-		draw_circle(c, 2.5, Ui.CLAIR)
-	elif w.has("dmg"):
+	if w.has("dmg"):
 		if player.scoped: _lunette(c, S)
 		else:
 			var sp: float = (w.sa if player.aiming else w.sh) + player.bloom * 0.01
@@ -329,12 +328,18 @@ func _lunette(c: Vector2, S: Vector2) -> void:
 			draw_line(p - e, p + e, n, 1.6)
 	draw_circle(c, 2.4, Ui.ROUGE)
 
+# point du monde visible à l écran ? Tout près de la caméra, la projection part à des millions de pixels :
+# rien ne doit être dessiné là-bas (formes invalides envoyées à la carte graphique)
+func _a_l_ecran(cam: Camera3D, p: Vector3) -> bool:
+	if not p.is_finite() or (p - cam.global_position).dot(-cam.global_basis.z) < 0.3: return false
+	return Rect2(Vector2.ZERO, size).grow(120.0).has_point(cam.unproject_position(p))
+
 # --- dégâts au-dessus des cibles
 func _degats() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
 	for n: Dictionary in nums:
-		if cam.is_position_behind(n.pos): continue
+		if not _a_l_ecran(cam, n.pos): continue
 		var fin := 1.3 if n.mort else 0.95
 		var a := clampf((fin - n.t) * 4.0, 0.0, 1.0)
 		var p := cam.unproject_position(n.pos) + Vector2(0, -22.0 * minf(1.0, n.t * 1.6))
@@ -391,7 +396,7 @@ func _allies(S: Vector2) -> void:
 	for f: Fighter in duel.stats:
 		if f == player or f.team != Duel.NOUS or not f.alive: continue
 		var p := f.global_position + Vector3.UP * (f.h + 0.55)
-		if cam.is_position_behind(p): continue
+		if not _a_l_ecran(cam, p): continue
 		var sp := cam.unproject_position(p)
 		var a := clampf((sp.distance_to(S / 2) - 20.0) / 80.0, 0.25, 0.95)
 		Ui.fleche(self, sp, Vector2.DOWN, 9.0, Color(Ui.ENCRE, 0.7 * a))
@@ -492,6 +497,8 @@ func _reperes(S: Vector2) -> void:
 		var dist := str(roundi(player.global_position.distance_to(wp[0]))) + " m"
 		var dos := cam.is_position_behind(p)
 		var sp := cam.unproject_position(p)
+		if not sp.is_finite(): continue
+		sp = sp.clamp(Vector2.ONE * -1e5, Vector2.ONE * 1e5)
 		var d := sp - c
 		if dos: d = -d
 		var e := Vector2(d.x / ray.x, d.y / ray.y).length()

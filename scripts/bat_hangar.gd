@@ -12,8 +12,13 @@ func _ready() -> void:
 	for s: float in [-1.0, 1.0]: _aile(s)
 	_toit()
 	_rampe()
+	_eclairage()
 	_finish()
 	_talus()
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	for s: float in [-1.0, 1.0]: _applique(Vector3(s * 9.0, 3.25, 1.62), Vector3.BACK, 1.1, 8.0)
 
 func _portail() -> void:
 	var j := [Vector2(-9.5, -1.0), Vector2(6.4, -1.0), Vector2(6.2, 0.4), Vector2(3.4, 6.0), Vector2(-6.5, 6.0), Vector2(-9.2, 3.6)]

@@ -5,7 +5,7 @@ extends Duel
 # Chacun se voit dans le camp vert : chez un client du camp d en face, les deux camps sont échangés (voir _camp).
 # Celui qui tire décide s il a touché (il vise ce qu il voit) ; l hôte calcule et applique les dégâts.
 
-const ROBOTS := ["soldat", "eclaireur", "tireur", "commando"]
+const ROBOTS := {NOUS: ["soldat", "eclaireur", "tireur", "commando"], EUX: ["r07", "eclaireur", "tireur", "commando"]}
 const ARMES := ["pistol", "smg", "ar", "mg", "pump", "sniper", "rpg", "laser", "minigun"]
 
 var par_nid := {}           # numéro du combattant -> combattant
@@ -65,7 +65,7 @@ func _compose(libres: Array) -> void:
 			_inscrit(f, nid, c)
 			nid += 1
 			n += 1
-		for k: String in ROBOTS.slice(0, Net.PAR_CAMP - n):
+		for k: String in ROBOTS[c].slice(0, Net.PAR_CAMP - n):
 			for b: Bot in libres:
 				if b.kind == k:
 					libres.erase(b)
@@ -113,7 +113,6 @@ func _ecrit(b: StreamPeerBuffer, f: Fighter) -> void:
 	if f.crouch: fl |= Distant.ACCROUPI
 	if f.au_sol(): fl |= Distant.AU_SOL
 	if f.aiming: fl |= Distant.VISE
-	if f.building: fl |= Distant.CONSTRUIT
 	if f.reload_t > 0.0: fl |= Distant.RECHARGE
 	if f.get("jet_on") or f.get("jets_on"): fl |= Distant.JETS
 	if f.face_lock: fl |= Distant.CORPS
@@ -189,11 +188,8 @@ func tire(f: Fighter, pts: PackedVector3Array, quoi: PackedByteArray) -> void:
 func rayon(f: Fighter) -> void:
 	Net.envoie(0, ["rayon", f.nid])
 
-func bati(p: Dictionary) -> void:
-	Net.envoie(0, ["bati", p])
-
-func debati(cle: String) -> void:
-	Net.envoie(0, ["debati", cle])
+func ecran(f: Fighter, forme: int, ou: Transform3D, n: int) -> void:
+	Net.envoie(0, ["ecran", f.nid, forme, ou, n])
 
 func porte(d: Node, ouverte: bool) -> void:
 	Net.envoie(0, ["porte", portes.find(d), ouverte])
@@ -201,9 +197,6 @@ func porte(d: Node, ouverte: bool) -> void:
 # client : demandes à l hôte
 func touche(c: Fighter, it: Dictionary, tete: bool, k: float) -> void:
 	Net.envoie(1, ["touche", c.nid, it.t, it.r, tete, k])
-
-func piece_touchee(cle: String, dmg: float) -> void:
-	Net.envoie(1, ["piece", cle, dmg])
 
 func veut(p: Pickup) -> void:
 	Net.envoie(1, ["veut", p.oid])
@@ -214,8 +207,8 @@ func apparu(f: Fighter, m: SpawnModule, attente: float) -> void:
 	if f is Distant: (f as Distant).pose_en(f.global_position)
 	Net.envoie(0, ["apparait", f.nid, main.modules.find(m) if m else -1, attente, f.global_position, f.vies])
 
-func grenade(pos: Vector3, vel: Vector3) -> void:
-	Net.envoie(0, ["grenade", pos, vel])
+func grenade(pos: Vector3, vel: Vector3, par: Fighter) -> void:
+	Net.envoie(0, ["grenade", pos, vel, par.nid])
 
 func pousse(f: Distant, v: Vector3) -> void:
 	if f.peer: Net.envoie(f.peer, ["pousse", v])
@@ -285,6 +278,13 @@ func _demande(de: int, e: Array) -> void:
 		"rayon":
 			f.beam_t = BEAM
 			Net.envoie(-de, ["rayon", f.nid])
+		"ecran":
+			if not _types(e, [TYPE_INT, TYPE_INT, TYPE_TRANSFORM3D, TYPE_INT]) or e[3] < 0 or e[3] > 2: return
+			var ou: Transform3D = e[4]
+			if not ou.is_finite() or absf(ou.basis.determinant()) < 0.5 or ou.origin.distance_to(f.global_position) > 15.0: return
+			if f.charges < 0.7: return      # pas plus souvent que permis (un peu de marge pour le réseau)
+			f.charges = maxf(f.charges, 1.0)
+			if f.leve_ecran(e[3], ou.orthonormalized(), e[5]): Net.envoie(-de, ["ecran", f.nid, e[3], ou, e[5]])
 		"touche":
 			if not _types(e, [TYPE_INT, TYPE_STRING, TYPE_INT, TYPE_BOOL, TYPE_FLOAT]) or not Weapons.TYPES.has(e[3]): return
 			var c: Fighter = par_nid.get(e[2])
@@ -293,34 +293,17 @@ func _demande(de: int, e: Array) -> void:
 			# elle compte comme un tir normal, même pendant l application du message
 			Net.applique = false
 			c.damage(roundi(w.dmg * clampf(e[6], 0.0, 1.0) * (w.get("hs", 1.0) if e[5] else 1.0)), f, e[5])
-		"piece":
-			if not _types(e, [TYPE_STRING, TYPE_FLOAT]): return
-			Net.applique = false
-			if Build.pieces.has(e[2]): Build.pieces[e[2]].take_damage(clampf(e[3], 0.0, 200.0))
 		"veut":
 			if not _types(e, [TYPE_INT]): return
 			var o = objets.get(e[2])
 			Net.applique = false
 			if o is Pickup and is_instance_valid(o) and not o.is_queued_for_deletion() and f.alive and o.global_position.distance_to(f.global_position) < 5.0: o.collect(f)
-		"bati":
-			if not _types(e, [TYPE_DICTIONARY]) or not _plan_ok(e[2]): return
-			if Build.build(e[2], "r%d" % de): Net.envoie(-de, ["bati", e[2]])
-		"debati":
-			if not _types(e, [TYPE_STRING]) or not Build.pieces.has(e[2]): return
-			Build.remove_piece(Build.pieces[e[2]])
-			Net.envoie(-de, ["debati", e[2]])
 		"porte":
 			if _types(e, [TYPE_INT, TYPE_BOOL]) and e[2] >= 0 and e[2] < portes.size():
 				(portes[e[2]] as SlideDoor).set_open(e[3])
 				Net.envoie(-de, ["porte", e[2], e[3]])
 
 const BEAM := 0.9
-
-func _plan_ok(p: Dictionary) -> bool:
-	if not Build.PHP.has(p.get("t")): return false
-	for k: String in ["i", "j", "l"]: if not p.get(k) is int: return false
-	if p.t == "wall" and not p.get("ax") in ["x", "z"]: return false
-	return p.t != "ramp" or (p.get("dir") is int and p.dir >= 0 and p.dir < 4)
 
 # client : ce que l hôte raconte
 func _raconte(e: Array) -> void:
@@ -352,7 +335,17 @@ func _raconte(e: Array) -> void:
 		"rayon":
 			var f := par_nid[e[2]] as Distant
 			if f: f.beam_t = BEAM
-		"grenade": Grenade.vue(main, e[2], e[3])
+		"ecran":
+			var f := par_nid[e[2]] as Distant
+			if f:
+				f.charges = maxf(f.charges, 1.0)
+				f.leve_ecran(e[3], e[4], e[5])
+		"trou":
+			var f: Fighter = par_nid.get(e[2])
+			if f:
+				for x in f.ses_ecrans():
+					if x.num == e[3]: x.trou(e[4])
+		"grenade": Grenade.vue(main, e[2], e[3], par_nid.get(e[4]))
 		"objet":
 			var o: Node3D = RepairKit.spawn(main, e[4]) if e[3].is_empty() else Pickup.spawn(main, e[3], e[4])
 			o.oid = e[2]
@@ -372,9 +365,6 @@ func _raconte(e: Array) -> void:
 			if player.alive:
 				player.take_weapon(e[2])
 				Sfx.at("reload", player.global_position + Vector3.UP, -4.0, 1.3, 4.0)
-		"bati": Build.build(e[2], "r")
-		"debati":
-			if Build.pieces.has(e[2]): Build.remove_piece(Build.pieces[e[2]])
 		"porte":
 			if e[2] >= 0 and e[2] < portes.size(): (portes[e[2]] as SlideDoor).set_open(e[3])
 		"pousse": player.velocity += e[2]

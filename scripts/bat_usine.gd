@@ -25,7 +25,15 @@ func _ready() -> void:
 	_controle()
 	_cuves()
 	_tuyaux()
+	_eclairage()
 	_finish()
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	_applique(Vector3(12.55, 4.6, 0), Vector3(1, 0, 0))
+	_applique(Vector3(8.2, 9.4, -7), Vector3(0, 0, -1))
+	# les deux tours, de face et de dos
+	_projecteur(Vector3(-9, 8.45, -15.5), Vector3(-9, 19, -3))
 
 # encadrement de porte en relief : cadre clair, fond noir, bandeau orange
 func _porte(x: float, z: float, l: float, h: float, y := 0.0) -> void:

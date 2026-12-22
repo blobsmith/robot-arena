@@ -13,7 +13,12 @@ func _ready() -> void:
 	for s: float in [-1.0, 1.0]: _bras(s)
 	_escaliers()
 	_annexes()
+	_eclairage()
 	_finish()
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	_applique(Vector3(-0.45, 5, -6.65), Vector3(0, 0, -1), 1.1, 9.0, 0.9)
 
 func _socle() -> void:
 	var p := [Vector2(-5.6, -7.0), Vector2(5.6, -7.0), Vector2(6.4, -6.2), Vector2(6.4, 3.6), Vector2(4.9, 5.4), Vector2(-4.9, 5.4), Vector2(-6.4, 3.6), Vector2(-6.4, -6.2)]

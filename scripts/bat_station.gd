@@ -46,9 +46,22 @@ func _ready() -> void:
 	_salle()
 	_passerelle()
 	_noyau()
+	_eclairage()
 	_finish()
 	_hologrammes()
 	ShieldStation.place(self, D + Vector3(8.3, SOL, 3.6))
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	_applique(Vector3(23.6, 4.4, 11.9), Vector3(0.6, 0, 0.8))
+	_applique(Vector3(10.4, 4.4, 11.9), Vector3(-0.6, 0, 0.8))
+	_applique(Vector3(-16.3, 4.3, -12.25), Vector3(0, 0, -1))
+	_applique(Vector3(-24.6, 3.4, -8.95), Vector3(0, 0, -1))
+	_applique(Vector3(-12, 4.3, 12.25), Vector3(0, 0, 1))
+	_applique(Vector3(31.4, 4.2, 0), Vector3(1, 0, 0))
+	# la grande parabole, éclairée par derrière
+	_projecteur(Vector3(-11, 0, -19), Vector3(-11.3, 13.6, -12.7), 60.0)
+	_lueur(D + Vector3(0, 9.5, 0), 14.0)
 
 # prochain point à viser pour aller de p0 à but0 (coordonnées de la carte) : contourne la station, ou passe par ses deux portes
 const EMPRISE := Rect2(-39.5, -20.0, 74.0, 40.0)
@@ -404,15 +417,13 @@ func _salle() -> void:
 		l = []
 		for i in 2: for r: float in [5.6, 6.7]: for y: float in [SOL, SOL + 1.1]: l.append(D + Basis(Vector3.UP, s * deg_to_rad(51.5 + i * 26.0)) * Vector3(0, y, r))
 		_convexe(l)
-	# caisses et bloc d alimentation avec ses câbles
+	# caisses et câbles au sol
 	for e: Array in [[Vector3(-7.0, 0, -4.6), 1.3, 0.3], [Vector3(-5.9, 0, -5.9), 1.0, 0.8], [Vector3(6.6, 0, -5.2), 1.2, -0.5]]:
 		var p: Vector3 = D + e[0] + Vector3.UP * (SOL + e[1] / 2)
 		_box("titane", Vector3.ONE * e[1], p, Vector3(0, e[2], 0), 0.1)
 		_box("jaune", Vector3(e[1] * 1.02, 0.1, e[1] * 1.02), p, Vector3(0, e[2], 0), 0.02)
 		_solide(Vector3.ONE * e[1], p, Vector3(0, e[2], 0))
-	_box("jaune", Vector3(1.1, 1.2, 0.8), D + Vector3(-8.0, SOL + 0.6, 3.4), Vector3(0, 1.1, 0), 0.08)
-	_solide(Vector3(1.1, 1.2, 0.8), D + Vector3(-8.0, SOL + 0.6, 3.4), Vector3(0, 1.1, 0))
-	for i in 3: _coude("cable" if i != 1 else "cuivre", [D + Vector3(-7.6, SOL + 0.3, 3.1 - i * 0.25), D + Vector3(-5.0, SOL + 0.07, 2.6 - i * 0.3), D + Vector3(-2.2, SOL + 0.07, 1.2 - i * 0.3)], 0.07)
+	for i in 3: _coude("cable" if i != 1 else "cuivre", [D + Vector3(-5.0, SOL + 0.07, 2.6 - i * 0.3), D + Vector3(-2.2, SOL + 0.07, 1.2 - i * 0.3)], 0.07)
 	for a: float in [60.0, 180.0, 300.0]: _lumiere(D + Basis(Vector3.UP, deg_to_rad(a)) * Vector3(0, 6.0, 6.2), Color("dff1ff"), 10.0, 1.3)
 
 func _pupitre(t: Transform3D, i: int) -> void:

@@ -345,8 +345,8 @@ func _heurte(rv: Vector2, f: Vector2) -> void:
 	var sens := signf(spd)
 	spd = reste
 	glisse = rv
+	if perdu > 2.5: Sfx.at("choc", to_global(Vector3(0, 1.0, sens * HALF)), remap(clampf(perdu, 2.5, 16.0), 2.5, 16.0, -13.0, 3.0), 1.0, 12.0)
 	if perdu > 6.0:
-		Sfx.at("land", global_position + Vector3.UP, -2.0, 0.7, 8.0)
 		Fx.spark(to_global(Vector3(0, 1.4, sens * HALF)), Vector3.UP, Color(1, 0.8, 0.4), 8)
 		if rider:
 			rider._rumble(0.7, 0.8, 0.2)
@@ -373,8 +373,7 @@ func _percute(f: Vector2) -> void:
 		var ici := e.global_position + Vector3.UP * 1.2
 		spd *= 0.7 if gros else 0.88
 		Fx.spark(ici, Vector3.UP, Color(1, 0.8, 0.4), 10)
-		Sfx.at("hit_metal", ici, 2.0, 0.6, 8.0)
-		Sfx.at("land", ici, 4.0, 0.8, 8.0)
+		Sfx.at("choc", ici, remap(clampf(v, 5.0, 18.0), 5.0, 18.0, -4.0, 3.0), 1.08, 12.0)
 		take_damage(v * (2.6 if gros else 1.3))
 		if dead: return      # détruit par le choc : plus de conducteur
 		rider._rumble(0.5, 0.6, 0.15)

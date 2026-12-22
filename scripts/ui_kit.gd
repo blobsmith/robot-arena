@@ -73,14 +73,27 @@ static func _seg(c: CanvasItem, x: float, w: float, r: Rect2, pen: float, col: C
 
 # ---------------- boutons : [manette, clavier]
 const TOUCHES := {"use": ["carre", "R"], "jump": ["croix", "Espace"], "ok": ["croix", "Entrée"], "back": ["rond", "Échap"],
-	"build": ["rond", "B"], "fire": ["R2", "Clic"], "aim": ["L2", "Clic droit"], "next": ["R1", "E"], "prev": ["L1", "A"],
-	"map": ["Créer", "M"], "pause": ["Options", "Échap"], "sprint": ["L3", "Maj"], "crouch": ["R3", "Ctrl"], "move": ["Stick G", "ZQSD"],
-	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "reset": ["▼", "X"], "diff": ["triangle", "F"], "but": ["carre", "R"], "ligne": ["rond", "L"],
-	"wall": ["R2", "Clic"], "ramp": ["L2", "Clic droit"], "floor": ["R1", "E"], "cone": ["L1", "A"]}
+	"bouclier": ["rond", "Q"], "fire": ["R2", "Clic"], "aim": ["L2", "Clic droit"], "next": ["R1", "E"], "prev": ["L1", "E"],
+	"map": ["Créer", "M"], "pause": ["Options", "Échap"], "sprint": ["L3", "Maj"], "crouch": ["R3", "Ctrl"], "move": ["Stick G", "WASD"],
+	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "diff": ["triangle", "F"], "but": ["carre", "R"], "ligne": ["rond", "L"]}
+
+# touches repérées par leur place (la même main sur tous les claviers) : on affiche ce qui est écrit dessus ici
+const PLACES := {"use": [KEY_R], "next": [KEY_E], "prev": [KEY_E], "bouclier": [KEY_Q], "map": [KEY_M], "move": [KEY_W, KEY_A, KEY_S, KEY_D]}
+static var _noms := {}
+
+static func nom(action: String) -> String:
+	if manette or not PLACES.has(action): return TOUCHES[action][0 if manette else 1]
+	if not _noms.has(action):
+		var n := ""
+		for k: Key in PLACES[action]:
+			var l := DisplayServer.keyboard_get_label_from_physical(k)
+			n += OS.get_keycode_string(l if l != KEY_NONE else k)
+		_noms[action] = n
+	return _noms[action]
 
 # dessine le bouton, p = milieu du bord gauche ; renvoie sa largeur
 static func touche(c: CanvasItem, p: Vector2, action: String, h := 28.0, a := 1.0) -> float:
-	var n: String = TOUCHES[action][0 if manette else 1]
+	var n: String = nom(action)
 	var col := Color(CLAIR, a)
 	if n in ["carre", "croix", "rond", "triangle"]:
 		var m := p + Vector2(h / 2, 0)
@@ -124,7 +137,7 @@ static func aides(c: CanvasItem, p: Vector2, l: Array, t := 17, a := 1.0, al := 
 		p.x += txt(c, p + Vector2(0, t * 0.36), e[1], t, Color(CLAIR, 0.85 * a), -1, false, true) + 26
 
 static func larg_touche(action: String, h: float) -> float:
-	var n: String = TOUCHES[action][0 if manette else 1]
+	var n: String = nom(action)
 	if n in ["carre", "croix", "rond", "triangle"]: return h
 	if n.contains("▲") or n.contains("◀") or n == "▼": return h * 1.55 if n.length() > 1 else h
 	return maxf(h, larg(n, int(h * 0.56), true) + h * 0.6)
@@ -138,6 +151,12 @@ static func icone(c: CanvasItem, n: String, p: Vector2, s: float, col: Color) ->
 	match n:
 		"bouclier":
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.85, -s * 0.6), p + Vector2(s * 0.7, s * 0.35), p + Vector2(0, s), p + Vector2(-s * 0.7, s * 0.35), p + Vector2(-s * 0.85, -s * 0.6)]), col)
+		"mur":
+			c.draw_polyline(PackedVector2Array([p + Vector2(-s, s * 0.8), p + Vector2(-s, -s * 0.6), p + Vector2(0, -s), p + Vector2(s, -s * 0.6), p + Vector2(s, s * 0.8), p + Vector2(0, s * 0.45), p + Vector2(-s, s * 0.8)]), col, s * 0.24, true)
+		"rampe":
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-s, s * 0.8), p + Vector2(s, -s * 0.8), p + Vector2(s, -s * 0.35), p + Vector2(-s * 0.45, s * 0.8)]), col)
+		"etage":
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-s, s * 0.45), p + Vector2(-s * 0.4, -s * 0.35), p + Vector2(s, -s * 0.35), p + Vector2(s * 0.4, s * 0.45)]), col)
 		"vie":
 			c.draw_rect(Rect2(p - Vector2(s, s * 0.33), Vector2(s * 2, s * 0.66)), col)
 			c.draw_rect(Rect2(p - Vector2(s * 0.33, s), Vector2(s * 0.66, s * 2)), col)
@@ -149,25 +168,6 @@ static func icone(c: CanvasItem, n: String, p: Vector2, s: float, col: Color) ->
 			c.draw_polyline(PackedVector2Array([p + Vector2(-s * 0.7, 0), p + Vector2(-s * 0.15, s * 0.55), p + Vector2(s * 0.8, -s * 0.6)]), col, s * 0.32, true)
 		"losange":
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)]), col)
-		"wall":
-			c.draw_rect(Rect2(p - Vector2(s, s * 0.75), Vector2(s * 2, s * 1.5)), col, false, 2.0)
-			c.draw_line(p - Vector2(s, 0), p + Vector2(s, 0), col, 2.0)
-			c.draw_line(p - Vector2(s * 0.1, s * 0.75), p - Vector2(s * 0.1, 0), col, 2.0)
-			c.draw_line(p + Vector2(s * 0.35, 0), p + Vector2(s * 0.35, s * 0.75), col, 2.0)
-		"ramp":
-			var e := PackedVector2Array([p + Vector2(-s, s * 0.8)])
-			for i in 4:
-				e.append(p + Vector2(-s + i * s * 0.5, s * 0.8 - (i + 1) * s * 0.4))
-				e.append(p + Vector2(-s + (i + 1) * s * 0.5, s * 0.8 - (i + 1) * s * 0.4))
-			e.append(p + Vector2(s, s * 0.8))
-			e.append(e[0])
-			c.draw_polyline(e, col, 2.0, true)
-		"floor":
-			var q := PackedVector2Array([p + Vector2(0, -s * 0.5), p + Vector2(s * 1.1, 0), p + Vector2(0, s * 0.5), p + Vector2(-s * 1.1, 0), p + Vector2(0, -s * 0.5)])
-			c.draw_polyline(q, col, 2.0, true)
-		"cone":
-			c.draw_polyline(PackedVector2Array([p + Vector2(-s, s * 0.5), p + Vector2(0, -s * 0.8), p + Vector2(s, s * 0.5), p + Vector2(0, s * 0.9), p + Vector2(-s, s * 0.5)]), col, 2.0, true)
-			c.draw_line(p + Vector2(0, -s * 0.8), p + Vector2(0, s * 0.9), col, 2.0, true)
 
 static var _armes := {}
 static func arme(k: String) -> Texture2D:     # images fabriquées par outils/icones_armes.gd

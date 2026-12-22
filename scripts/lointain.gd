@@ -141,7 +141,7 @@ func rochers(meshes: Array, mat: Material) -> void:
 			var t := rng.randf_range(-e, e)
 			var p: Vector2 = [Vector2(e, t), Vector2(-e, t), Vector2(t, e), Vector2(t, -e)][rng.randi() % 4]
 			var s := rng.randf_range(1.2, 4.2) if gros else (rng.randf_range(0.1, 0.55) if i < 200 else rng.randf_range(0.8, 4.0))
-			var tr := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(p.x, hauteur(p.x, p.y) - 0.15 * s, p.y))
+			var tr := Mars.pose_rocher(hauteur, p.x, p.y, rng.randf() * TAU, s).scaled_local(Vector3.ONE * s)
 			l.append(tr)
 			if not gros: continue
 			var b := StaticBody3D.new()

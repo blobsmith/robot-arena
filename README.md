@@ -3,7 +3,7 @@
 Battle royale de robots sur Mars, fait avec **Godot 4.7.2**.
 
 Tu choisis ton perso et la difficulté, tu sors de l'usine de robots, d'un silo, d'une capsule ou d'un hangar, puis tu dois trouver le code du coffre
-(sur le rover), ouvrir le coffre du Bunker 7, rapporter la boîte et faire décoller la fusée avant les autres robots.
+(sur le rover), ouvrir la chambre froide du laboratoire, rapporter la boîte et faire décoller la fusée avant les autres robots.
 Attention aux drones, aux tourelles et aux autres robots ! Et ne t'éloigne pas trop : l'image grésille, puis le signal se perd et ton robot s'éteint.
 
 ## Lancer le jeu
@@ -16,16 +16,19 @@ Attention aux drones, aux tourelles et aux autres robots ! Et ne t'éloigne pas 
 
 | Action | Manette | Clavier / souris |
 | --- | --- | --- |
-| Bouger / caméra | sticks | ZQSD / souris |
+| Bouger / caméra | sticks | WASD / souris |
 | Sauter · courir · s'accroupir | ✕ · L3 · R3 | Espace · Maj · Ctrl |
 | Tirer · viser | R2 · L2 | clic gauche · clic droit |
-| Changer d'arme | R1 / L1 | E / A |
+| Changer d'arme | R1 / L1 | E |
 | Recharger / utiliser (portes, rover…) | □ | R |
-| Conduire le rover : gaz / frein · volant | stick gauche ↑ ↓ · ← → | Z / S · Q / D |
+| Conduire le rover : gaz / frein · volant | stick gauche ↑ ↓ · ← → | W / S · A / D |
 | Descendre du rover | □ ou ✕ | R ou Espace |
-| Construction | ○ | B |
+| Bouclier : appui court, un mur | ○ | Q |
+| Modeler le bouclier : tenir, regarder en haut (rampe), en face (mur) ou en bas (étage), relâcher | ○ | Q |
 | Carte | Créer / pavé tactile | M |
 | Pause (difficulté, graphismes, retour au menu) | Options | Échap |
+
+Touches d'un clavier QWERTZ ou QWERTY. Sur un AZERTY, ce sont les mêmes places : ZQSD pour bouger, A pour le bouclier ; le jeu affiche les bonnes lettres.
 
 ## Jouer en ligne
 

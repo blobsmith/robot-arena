@@ -7,6 +7,10 @@ config_version=5
 config/name="Robot Arena"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
+run/max_fps=90
+boot_splash/bg_color=Color(0.02, 0.02, 0.03, 1)
+boot_splash/stretch_mode=4
+boot_splash/image="res://assets/ui/demarrage.png"
 
 [display]
 
@@ -21,10 +25,12 @@ theme/custom_font="res://assets/ui/texte.tres"
 
 [physics]
 
+3d/physics_engine="Jolt Physics"
 common/physics_ticks_per_second=60
 
 [rendering]
 
+rendering_device/driver.windows="d3d12"
 reflections/reflection_atlas/reflection_count=1
 anti_aliasing/quality/msaa_3d=2
 
@@ -33,5 +39,4 @@ anti_aliasing/quality/msaa_3d=2
 Settings="*res://scripts/settings.gd"
 Fx="*res://scripts/fx.gd"
 Sfx="*res://scripts/sfx.gd"
-Build="*res://scripts/building.gd"
 Net="*res://scripts/net.gd"

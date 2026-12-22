@@ -4,7 +4,7 @@ extends Node3D
 #  - le jour, puis le coucher de soleil (bleu, comme sur Mars) et la nuit ; les robots allument leurs phares
 #  - dès que le froid arrive, un robot hors d'un refuge givre (jauge), puis perd de la vie de plus en plus vite
 #  - refuges : les chauffages de la Base, de la Mine et du Pas de Tir… qui s'arrêtent un par un
-#  - des météorites tombent (cercle rouge 5 s avant) : dégâts, constructions détruites, et un CRATÈRE BRÛLANT
+#  - des météorites tombent (cercle rouge 5 s avant) : dégâts et un CRATÈRE BRÛLANT
 #    qui reste un refuge chaud un moment, puis refroidit — il faut aller de refuge en refuge
 
 # un cycle complet jour -> nuit -> jour dure PERIOD secondes, puis recommence
@@ -350,12 +350,13 @@ func _launch(p: Vector3) -> Node3D:
 func _impact(p: Vector3) -> void:
 	# le sol est creusé (sauf si une construction est trop près)
 	if mars.dig(Vector2(p.x, p.z), 6.5, 2.6): p.y = mars.ground_y(p.x, p.z)
-	# souffle : dégâts aux robots, constructions détruites
+	# souffle : dégâts aux robots
 	for f in get_tree().get_nodes_in_group("fighters"):
 		var fi := f as Fighter
 		if not fi.alive: continue
 		var d := fi.global_position.distance_to(p)
 		if d < BLAST_R:
+			if Ecran.abrite(fi, p): continue
 			var sd := SpawnDome.shelter(get_tree(), p, fi.global_position + Vector3(0, 1, 0))
 			if sd:
 				sd.absorb(sd.global_position + (p - sd.global_position).normalized() * sd.R, BLAST_DMG)
@@ -363,8 +364,7 @@ func _impact(p: Vector3) -> void:
 			fi.last_cause = "météorite"
 			fi.damage(int(BLAST_DMG * (1.0 - d / BLAST_R)), null, false)
 			fi.velocity += ((fi.global_position - p).normalized() + Vector3.UP) * 6.0
-	for b in Build.pieces.values():
-		if (b as Node3D).global_position.distance_to(p) < BLAST_R - 1: Build.remove_piece(b)
+	Ecran.souffle(get_tree(), p, 5.0)
 	Fx.explosion(p + Vector3(0, 1.0, 0), 3.0)
 	for k in 6: Fx.debris(p + Vector3(randf_range(-2, 2), 1, randf_range(-2, 2)), Color("6b3a24"))
 	var pl := get_tree().get_first_node_in_group("player") as Player

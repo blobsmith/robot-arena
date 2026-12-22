@@ -43,11 +43,21 @@ func _ready() -> void:
 	_pont(Vector3(0, DK, 1.4), Vector3(0, DK, 13.4), 0.0)
 	_citerne(Transform3D(Basis(Vector3.UP, 0.5), Vector3(-1.0, 0, -14.5)))
 	_citerne(Transform3D(Basis(Vector3.UP, -2.2), Vector3(22.5, 0, 14.5)))
+	_eclairage()
 	_finish()
 	for f: Array in FORAGES:
 		var b := BatPlateforme.new(f[1], f[2])
 		b.position = Vector3(f[0].x, 0, f[0].y)
 		add_child(b)
+
+# éclairage des façades (voir BaseLunaire._applique)
+func _eclairage() -> void:
+	_applique(Vector3(18.65, 6.5, -58.55), Vector3(0, 0, 1))
+	_applique(Vector3(-20, 5.2, -58.5), Vector3(0, 0, 1))
+	_applique(Vector3(1.35, 7.6, -76.7), Vector3(0, 0, -1))
+	_applique(Vector3(-7.95, 7.2, -76.75), Vector3(0, 0, -1))
+	_applique(Vector3(-18.5, 5.5, -71.35), Vector3(0, 0, -1))
+	_applique(Vector3(25.2, 5.5, -66), Vector3(1, 0, 0))
 
 func _bs(t: Transform3D, s: Vector3, p: Vector3) -> void:
 	var q := t * _tr(p)

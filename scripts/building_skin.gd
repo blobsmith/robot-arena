@@ -95,6 +95,13 @@ static func _material(nom: String, src: StandardMaterial3D) -> Material:
 	_mats[key] = _glass(nom) if glass else _paint(nom, src.cull_mode == BaseMaterial3D.CULL_DISABLED)
 	return _mats[key]
 
+# détails fins communs (assets/matieres, fabriqués par source/matieres.py)
+const FIN := "res://assets/matieres/"
+static func fines(m: ShaderMaterial) -> void:
+	_make_noise()
+	m.set_shader_parameter("bruit", _noise)
+	for k: String in ["grain", "beton_n", "metal_n"]: m.set_shader_parameter(k, load(FIN + k + ".png"))
+
 static func _make_noise() -> void:
 	if _noise == null:
 		_noise = NoiseTexture2D.new()
@@ -131,7 +138,7 @@ static func worn(c: Color, metal: float, rough: float, chips: float, dust: float
 	m.set_shader_parameter("rugosite", rough)
 	m.set_shader_parameter("ecaille", chips)
 	m.set_shader_parameter("poussiereux", dust)
-	m.set_shader_parameter("bruit", _noise)
+	fines(m)
 	m.set_shader_parameter("poussiere", Color("8d8d90") if Mars.lune() else Color("b0714a"))
 	_mats[key] = m
 	return m

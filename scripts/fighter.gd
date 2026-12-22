@@ -71,7 +71,9 @@ var fire_t := 0.0
 var kick := 0.0
 var bloom := 0.0
 var aiming := false
-var building := false   # mode construction : armes rangées
+var geste := 0.0          # la main libre se tend pour le lancer
+var charges := 3.0        # boucliers disponibles (Ecran.CHARGES), remontent avec le temps
+var ecran_n := 0          # nombre de boucliers lancés
 
 var model: Node3D
 var ap: AnimationPlayer
@@ -106,7 +108,7 @@ func _aura_col() -> Color:
 func _ready() -> void:
 	add_to_group("fighters")
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | BaseLunaire.DECOR
 	shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	h = h_stand
@@ -275,8 +277,30 @@ func init_inv(items: Array, am := {}, inf := false) -> void:
 			slot = i
 			break
 
+# projette son bouclier, modelé en mur, rampe ou étage ; faux s il n a plus de charge (ou, n : donnés par un autre PC)
+func leve_ecran(forme := Ecran.MUR, ou = null, n := -1) -> bool:
+	if not alive or charges < 1.0: return false
+	charges -= 1.0
+	ecran_n = ecran_n + 1 if n < 0 else n
+	var place: Transform3D = Ecran.pose(self, forme) if ou == null else ou
+	var e := Ecran.new(self, forme, ecran_n)
+	add_child(e)
+	e.leve(place)
+	geste = 0.55
+	fire_t = maxf(fire_t, 0.3)
+	Net.dit("ecran", [self, forme, place, ecran_n])
+	return true
+
+func ses_ecrans() -> Array[Ecran]:
+	var l: Array[Ecran] = []
+	for c in get_children():
+		if c is Ecran and not (c as Ecran).fini: l.append(c)
+	return l
+
 # arme de départ seule (début de partie, réapparition)
 func give_start() -> void:
+	charges = Ecran.CHARGES
+	for e in ses_ecrans(): e.baisse()
 	init_inv([Weapons.new_weapon(start_gun[0], start_gun[1])], {}, true)
 	slot = 1
 
@@ -427,9 +451,9 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 				hh = h2
 				pt = h2.position
 		var blocked := false
-		if hh and hh.collider is SpawnDome:
+		if hh and hh.collider.has_method("absorb"):      # dôme de départ ou bouclier projeté
 			var dmg0: float = w.dmg
-			(hh.collider as SpawnDome).absorb(pt, dmg0)
+			hh.collider.absorb(pt, dmg0)
 			Fx.tracer(mz, pt, tcol, feu, k == 0, self is Player)
 			pts.append(pt)
 			quoi.append(T_DOME)
@@ -514,7 +538,7 @@ func _beam_update(dt: float) -> void:
 	beam_t -= dt
 	beam_tick -= dt
 	var it = cur_item()
-	if not alive or building or it == null or it.t != "laser":
+	if not alive or it == null or it.t != "laser":
 		beam_t = 0.0
 		return
 	var mz := muzzle_pos()
@@ -529,7 +553,7 @@ func _beam_update(dt: float) -> void:
 			if hurt_now: pt = (c as Fighter).shield_block(mz, pt)
 			else: pt = mz + d * maxf(0.0, mz.distance_to(pt) - 0.6)
 		if hurt_now:
-			if c is SpawnDome: (c as SpawnDome).absorb(pt, beam_dmg)
+			if c.has_method("absorb"): c.absorb(pt, beam_dmg)
 			else: _apply_hit(hh, beam_dmg)
 		if randf() < 0.5: Fx.spark(pt, -d, Color(0.4, 0.8, 1.0), 3)
 	var k := clampf(beam_t / BEAM_T, 0.0, 1.0)
@@ -552,11 +576,14 @@ func _jitter(d: Vector3, s: float) -> Vector3:
 func _ray(o: Vector3, d: Vector3, dist: float) -> Dictionary:
 	var sans: Array[RID] = [get_rid()]
 	if ride_rid.is_valid(): sans.append(ride_rid)
+	for e: Ecran in get_tree().get_nodes_in_group("ecrans"):      # on tire à travers les boucliers de son camp
+		if e.protege(self): sans.append(e.get_rid())
 	if team != 0:      # les tirs traversent les alliés
 		for f in get_tree().get_nodes_in_group("fighters"):
-			if f != self and allied(f): sans.append((f as Fighter).get_rid())
+			if f != self and allied(f):
+				sans.append((f as Fighter).get_rid())
 	var q := PhysicsRayQueryParameters3D.create(o, o + d * dist, 1 | 2, sans)
-	return get_world_3d().direct_space_state.intersect_ray(q)
+	return Ecran.rayon(get_world_3d().direct_space_state, q)
 
 func _apply_hit(hh: Dictionary, dmg: float, melee := false) -> void:
 	var c = hh.collider
@@ -646,6 +673,8 @@ func animate(dt: float) -> void:
 	kick = maxf(0.0, kick - dt * 9.0)
 	bloom = maxf(0.0, bloom - dt * 2.2)
 	cd -= dt
+	charges = minf(Ecran.CHARGES, charges + dt / Ecran.RECHARGE)
+	geste = maxf(0.0, geste - dt)
 	if reload_t > 0:
 		reload_t -= dt
 		if reload_t <= 0: _finish_reload()
@@ -696,7 +725,7 @@ func animate(dt: float) -> void:
 	# lumière du robot : elle palpite, et passe au bleu avec la boîte
 	_aura_t += dt
 	aura.visible = alive
-	aura.light_energy = (3.0 + 0.8 * sin(_aura_t * 4.0)) * (0.45 if team != 0 else 1.0)      # deux camps : le robot est déjà teinté
+	aura.light_energy = (1.5 + 0.4 * sin(_aura_t * 4.0)) * (0.45 if team != 0 else 1.0)      # deux camps : le robot est déjà teinté
 	aura.light_color = aura.light_color.lerp(_aura_col(), minf(1.0, dt * 5.0))
 	# phares la nuit
 	var cd_ := get_tree().get_first_node_in_group("cold")
@@ -716,7 +745,7 @@ func animate(dt: float) -> void:
 func _upper_body(dt: float) -> void:
 	if not alive: return
 	var gunh: bool = wpn().has("dmg")
-	var want := 1.0 if (gunh and not building and (fire_t > 0 or aiming)) else 0.0
+	var want := 1.0 if (gunh and (fire_t > 0 or aiming)) else 0.0
 	up_w = lerpf(up_w, want, minf(1.0, dt * 16))
 	# le haut du corps regarde dans la direction de visée même si les jambes vont ailleurs ;
 	# en joue, l épaule droite avance avec le bras qui tient l arme
@@ -920,7 +949,7 @@ func _reload_anim() -> void:
 	var u := _reload_u()
 	_gauche = Vector3.ZERO
 	if _mag_hand: _mag_hand.visible = false
-	if u < 0.0 or not alive or building or gun == null or not gun.visible: return
+	if u < 0.0 or not alive or gun == null or not gun.visible: return
 	var mp := _mag_point()
 	var rt := Vector3(-cos(yaw), 0, sin(yaw))
 	var fw := Vector3(sin(yaw), 0, cos(yaw))
@@ -998,7 +1027,7 @@ func _update_held(dt: float) -> void:
 	if gun and gun != want_gun: gun.visible = false
 	gun = want_gun
 	if gun == null: return
-	gun.visible = alive and not building
+	gun.visible = alive
 	# chargeur absent pendant qu on le change ; roquette absente une fois tirée
 	var mg := gun.get_node_or_null("Mag") as Node3D
 	if mg:
@@ -1031,6 +1060,11 @@ func _tenir_arme() -> void:
 			var large: float = carrure.get("bras", 0.0)
 			var m := _hand(c + "Arm") + (rt * sg * (0.26 + large) + Vector3.DOWN * (0.66 if seated else 0.91) + fw * (0.55 if seated else 0.12)) * la      # assis : main vers le genou
 			_membre(bones[c + "Arm"], bones[c + "ForeArm"], bones[c + "Hand"], inv_st * m, sq.inverse() * (rt * sg * 0.6 - fw), vide)
+	if geste > 0.0:      # la main libre, tendue devant, projette le bouclier
+		var ga := _hand("LeftArm")
+		var cp := cos(pitch)
+		var vers := (Vector3(sin(yaw) * cp, sin(pitch), cos(yaw) * cp) - rt * 0.12 + Vector3.DOWN * 0.08).normalized()
+		_membre(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, inv_st * (ga + vers * la * 0.95), sq.inverse() * (-rt * 0.7 + Vector3.DOWN), smoothstep(0.0, 0.25, geste) * smoothstep(0.55, 0.47, geste) * (1.0 - deux))
 	if not arme: return
 	var t: String = cur_item().t
 	var ech := _taille(t)
