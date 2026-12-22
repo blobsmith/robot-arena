@@ -16,6 +16,8 @@ const LIST := [
 		"height": 2.35, "h": 2.25, "hc": 1.6, "r": 0.48, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 	{"id": "centurion", "gun": "mg", "n": "Centurion", "info": "Garde en céramique, lumières ambre", "model": "res://assets/persos/centurion/centurion.scn",
 		"height": 2.45, "h": 2.35, "hc": 1.65, "r": 0.5, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
+	{"id": "titan", "gun": "laser", "n": "Titan", "info": "Blindage gris, visière rouge, lumières bleues", "model": "res://assets/persos/titan/titan.scn",
+		"height": 2.5, "h": 2.4, "hc": 1.7, "r": 0.52, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 ]
 
 # Robots aux gros pieds et au dos rond : les animations (faites pour un humain) leur croisent les pieds.
@@ -71,8 +73,11 @@ static func tune_own(model: Node3D, kind: String, p: Array) -> void:
 			if src == null: continue
 			var mt := src.duplicate() as StandardMaterial3D
 			var nm := src.resource_name.to_lower()
-			if kind in ["r07", "centurion"]:   # textures complètes (couleur, relief, matière, lumières) ; la visière brille en orange
+			if kind in ["r07", "centurion", "titan"]:   # textures complètes (couleur, relief, matière, lumières) ; la visière brille en orange
 				mt.metallic = minf(mt.metallic, 0.35)   # sinon il reflète surtout le ciel noir
+				if kind == "titan":      # carte très métallique et couleur grise : à l ombre, son dos devenait noir
+					mt.metallic = 0.12
+					mt.albedo_color = Color(1.25, 1.25, 1.27)
 				if nm == "miroir":
 					mt.emission_enabled = true
 					mt.emission = Color("ff8a2a")
