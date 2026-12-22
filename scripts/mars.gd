@@ -6,17 +6,18 @@ extends Node3D
 
 const MAP := 200            # demi-taille de la carte
 const N := 2 * MAP + 1      # points par côté
+const LIMITE := 200.0       # au-delà le robot perd le signal (voir SignalPerdu) ; le sol, lui, continue (voir Lointain)
 const LAKE := Vector2(95, -75)
 const LAKE_R := 34.0
 const LAKE_Y := -1.5        # niveau de la glace
 const MESAS := [[Vector2(-125, -95), 30.0, 17.0], [Vector2(55, 140), 24.0, 12.0], [Vector2(150, 40), 20.0, 21.0]]
 const CRATERS := [[Vector2(-40, 85), 22.0, 6.0], [Vector2(-150, 20), 14.0, 4.0], [Vector2(20, -130), 30.0, 8.0],
-	[Vector2(130, 130), 12.0, 3.5], [Vector2(-80, -20), 9.0, 2.5], [Vector2(60, 40), 7.0, 2.0], [Vector2(-20, -60), 11.0, 3.0]]
+	[Vector2(158, -112), 12.0, 3.5], [Vector2(-80, -20), 9.0, 2.5], [Vector2(-64, 32), 7.0, 2.0], [Vector2(-20, -60), 11.0, 3.0]]
 const DUNES := Vector2(-115, 110)
 # zones nommées : [nom, centre, rayon] (le nom s affiche quand on y entre)
-const ZONES := [["Base Arès", Vector2(0, 0), 46.0], ["Pas de Tir", Vector2(-60, -122), 44.0],
-	["Mine de Fer", Vector2(-10, 140), 38.0], ["Cratère Rouge", Vector2(20, -130), 34.0],
-	["Mer de Dunes", Vector2(-115, 110), 75.0], ["Lac Gelé", Vector2(95, -75), 46.0]]
+const ZONES := [["Base Arès", BASE, 46.0], ["Pas de Tir", Vector2(-60, -122), 44.0],
+	["Usine de Robots", CENTRE, 42.0], ["Mine de Fer", Vector2(-10, 140), 38.0], ["Cratère Rouge", Vector2(20, -130), 34.0],
+	["Mer de Dunes", Vector2(-115, 110), 75.0], ["Lac Gelé", Vector2(95, -75), 46.0], ["Station de Transmission", STATION - Vector2(0, 3), 43.0], ["Usine de Pompage", RAFF, 31.0]]
 # couleurs et lumière de chaque planète (Settings.planet)
 const LOOKS := [
 	{"sky_top": Color("8a5a3c"), "sky_hor": Color("d9a878"), "sky_bot": Color("5a3420"), "fog": Color("cf9a6c"), "fog_d": 0.0055,
@@ -31,18 +32,36 @@ static func lune() -> bool:
 	return Settings.planet == 1
 const GROUND_LAYER := 4     # les cercles au sol (chauffages, météorites) ne se projettent que sur le terrain
 const SOL_LUNE := "res://assets/sols/lune/"
+const BASE := Vector2(88, 46)       # forteresse ; sa façade regarde le centre de la carte (-X)
 const PAD := Vector2(-60, -122)      # dalle du pas de tir (terrain aplani)
 const MINE := Vector2(-10, 140)      # fosse en gradins de la mine
 # constructions : le terrain est aplani sous chacune (voir _plots)
-const SPAWNS := [Vector2(55, -5), Vector2(-58, 10), Vector2(10, 62), Vector2(-10, -78), Vector2(92, 18),
-	Vector2(-92, 55), Vector2(72, 96), Vector2(-60, -60), Vector2(40, -88), Vector2(-150, -30),
-	Vector2(122, -12), Vector2(-72, 140)]
-const TURRETS := [Vector2(-44, 36), Vector2(42, 30), Vector2(-46, -104), Vector2(8, 116), Vector2(36, -128)]
+# les quatre premières places « usine » sont les bras de l usine de robots : point du bras à BRAS mètres du centre
+const CENTRE := Vector2(0, 0)        # usine de robots, entrée vers la mine (+Z)
+const BRAS := 22.0
+const SPAWNS := [Vector2(17.336, 13.545), Vector2(-18.021, -12.619), Vector2(-17.336, 13.545), Vector2(-10, -78), Vector2(18.021, -12.619),
+	Vector2(-92, 55), Vector2(58, 98), Vector2(-60, -60), Vector2(40, -88), Vector2(-150, -30),
+	Vector2(122, -12), Vector2(-84, 132)]
+# quel bâtiment sur chaque emplacement (voir SpawnModule) et place à aplanir : [rayon plat, rayon du raccord, décalage vers la façade]
+const SORTIES := ["usine", "usine", "usine", "hangar", "usine", "silo", "berceau", "hangar", "hangar", "silo", "silo", "berceau"]
+const PLACES := {"berceau": [11.0, 17.0, 0.0], "silo": [16.0, 22.0, 0.0], "hangar": [18.5, 25.0, 1.0]}
+const TURRETS := [Vector2(55, 22), Vector2(55, 72), Vector2(-46, -104), Vector2(-2, 112), Vector2(36, -128)]
 const BUNKER := Vector2(-60, 160)
-const FACTORY := Vector2(26, 142)    # usine de la mine et son chauffage
+const USINE := Vector2(26, 144)       # usine de la mine, dos à la falaise, façade vers la fosse (-X)
+const USINE_SOL := Rect2(10, 122, 25, 42)      # sol aplani dessous
+const STATION := Vector2(130, 126)     # station de transmission, tournée comme la forteresse : façade au soleil (-X)
+const STATION_SOL := Rect2(107, 86, 47, 77)
+const RAFF := Vector2(95, -141)        # usine de pompage, au nord du lac, face aux plateformes de forage (+Z)
+const RAFF_SOL := Rect2(67, -161, 56, 39)
+const RAFF_Y := LAKE_Y + 2.5
+const CAMION := Vector2(16, 114)     # foreur garé au bord de la fosse
+const SOLEIL := Vector2(-50, 58)     # d où vient la lumière : elle éclaire les façades de la forteresse et de l usine
+static func base(x: float, z: float) -> Vector2: return Vector2(BASE.x - z, BASE.y + x)      # du repère de la forteresse à la carte
 var _built := PackedByteArray()      # 1 : case aplanie sous une construction (pas de rochers)
 var pad_y := 0.0
+var base_y := 0.0
 var mine_y := 0.0
+var loin: Lointain
 
 var big := FastNoiseLite.new()
 var det := FastNoiseLite.new()
@@ -67,6 +86,7 @@ func _init() -> void:
 	det.fractal_octaves = 3
 	warp.seed = 5
 	warp.frequency = 0.012
+	for i in 25: base_y += big.get_noise_2d(BASE.x - 32 + (i % 5) * 16, BASE.y - 32 + (i / 5) * 16) * 10.0 / 25.0
 	pad_y = _raw(PAD.x, PAD.y)
 	mine_y = _raw(MINE.x, MINE.y)
 
@@ -116,6 +136,8 @@ func _raw(x: float, z: float) -> float:
 		var w := 1.0 - smoothstep(0.55, 1.0, dd)
 		var u := x * 0.55 + z * 0.83 + warp.get_noise_2d(x, z) * 22.0
 		h += w * (pow(absf(sin(u * 0.09)), 1.6) * 3.2 + 0.6 * sin(u * 0.31))
+	# base : zone plate sous tous les bâtiments
+	h = lerpf(h, base_y, 1.0 - smoothstep(42.0, 60.0, Vector2(x, z).distance_to(BASE)))
 	# mesas : plateaux aux bords abrupts
 	for m in MESAS:
 		var c: Vector2 = m[0]
@@ -133,25 +155,19 @@ func _raw(x: float, z: float) -> float:
 				h = lerpf(h, h * 0.3, 1.0 - d) + dep * (d * d - 1.0) + dep * 0.4 * exp(-pow((d - 1.0) / 0.28, 2.0))
 			else:
 				h += rim
-	# base : zone plate sous tous les bâtiments
-	var f := 1.0 - smoothstep(42.0, 58.0, Vector2(x, z).length())
-	h = lerpf(h, 0.0, f)
 	# lac gelé : alentours aplanis, cuvette sous la glace
 	var ld := lake_d(x, z)
 	if ld < 2.3:
 		h = lerpf(h, LAKE_Y + 1.2, 1.0 - smoothstep(1.0, 2.3, ld))
 		if ld < 1.12:
 			h = lerpf(LAKE_Y - 2.5, LAKE_Y + 1.2, smoothstep(0.85, 1.12, ld))
-	# bords de la carte : collines qui ferment l'arène
-	var e := maxf(absf(x), absf(z))
-	h += smoothstep(165.0, 200.0, e) * 28.0
 	return h
 
 # zones bâties (pas de rochers) : base, pas de tir, mine, fond du cratère rouge
 func in_zone_build(x: float, z: float) -> bool:
 	var p := Vector2(x, z)
 	if _built.size() and _built[clampi(roundi(z) + MAP, 0, N - 1) * N + clampi(roundi(x) + MAP, 0, N - 1)]: return true
-	return p.length() < 48 or p.distance_to(PAD) < 58 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
+	return p.distance_to(CENTRE) < 43 or p.distance_to(BASE) < 48 or STATION_SOL.has_point(p) or RAFF_SOL.has_point(p) or p.distance_to(CAMION) < 11 or p.distance_to(PAD) < 58 or p.distance_to(MINE) < 40 or p.distance_to(Vector2(20, -130)) < 18 or p.distance_to(Vector2(-120, 105)) < 22
 
 func zone_at(x: float, z: float) -> String:
 	for zn in ZONES:
@@ -159,6 +175,7 @@ func zone_at(x: float, z: float) -> String:
 	return ""
 
 func ground_y(x: float, z: float) -> float:
+	if loin and maxf(absf(x), absf(z)) > MAP: return loin.hauteur(x, z)
 	var i := clampi(roundi(x) + MAP, 0, N - 1)
 	var j := clampi(roundi(z) + MAP, 0, N - 1)
 	var h := heights[j * N + i] if heights.size() else height(x, z)
@@ -172,6 +189,12 @@ func _terrain() -> void:
 		for i in N:
 			heights[j * N + i] = height(i - MAP, j - MAP)
 	_plots()
+	loin = Lointain.new(self)
+	add_child(loin)
+	for j in N:      # le bord rejoint le sol lointain
+		for i in N:
+			var e := maxi(absi(i - MAP), absi(j - MAP))
+			if e > MAP - 12: heights[j * N + i] = lerpf(heights[j * N + i], loin.hauteur(i - MAP, j - MAP), smoothstep(MAP - 12.0, MAP, e))
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	verts.resize(N * N)
@@ -180,10 +203,10 @@ func _terrain() -> void:
 		for i in N:
 			var k := j * N + i
 			verts[k] = Vector3(i - MAP, heights[k], j - MAP)
-			var hl := heights[k - 1] if i > 0 else heights[k]
-			var hr := heights[k + 1] if i < N - 1 else heights[k]
-			var hd := heights[k - N] if j > 0 else heights[k]
-			var hu := heights[k + N] if j < N - 1 else heights[k]
+			var hl := heights[k - 1] if i > 0 else loin.hauteur(-MAP - 1, j - MAP)
+			var hr := heights[k + 1] if i < N - 1 else loin.hauteur(MAP + 1, j - MAP)
+			var hd := heights[k - N] if j > 0 else loin.hauteur(i - MAP, -MAP - 1)
+			var hu := heights[k + N] if j < N - 1 else loin.hauteur(i - MAP, MAP + 1)
 			norms[k] = Vector3(hl - hr, 2.0, hd - hu).normalized()
 	var idx := PackedInt32Array()
 	idx.resize((N - 1) * (N - 1) * 6)
@@ -225,6 +248,7 @@ func _terrain() -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	add_child(body)
+	loin.construit(mat)
 
 # plateforme plate sous chaque construction, à la hauteur médiane du sol (une falaise voisine ne compte pas), raccordée en pente douce
 func _plots() -> void:
@@ -232,9 +256,13 @@ func _plots() -> void:
 	_built.fill(0)
 	var l := []              # [centre, rayon plat, rayon du raccord]
 	for p: Vector2 in TURRETS: l.append([p, 3.0, 7.0])
-	for p: Vector2 in SPAWNS: l.append([p, 7.5, 14.0])
+	l.append([CENTRE, 41.0, 56.0])
+	for i in SPAWNS.size():
+		if SORTIES[i] == "usine": continue
+		var e: Array = PLACES[SORTIES[i]]
+		l.append([SPAWNS[i] - SPAWNS[i].normalized() * e[2], e[0], e[1]])
 	l.append([BUNKER, 9.0, 15.0])
-	l.append([FACTORY, 10.0, 14.5])
+	l.append([CAMION, 10.0, 15.0])
 	for e: Array in l:
 		var c: Vector2 = e[0]
 		var plat: float = e[1]
@@ -257,6 +285,39 @@ func _plots() -> void:
 				var k := j * N + i
 				heights[k] = lerpf(y, heights[k], smoothstep(plat, bord, d))
 				if d < plat + 1.0: _built[k] = 1
+	# usine de la mine : rectangle à la hauteur du bord de la fosse, taillé dans le pied de la falaise
+	for j in range(int(USINE_SOL.position.y) - 7 + MAP, int(USINE_SOL.end.y) + 8 + MAP):
+		for i in range(int(USINE_SOL.position.x) - 7 + MAP, int(USINE_SOL.end.x) + 8 + MAP):
+			var p := Vector2(i - MAP, j - MAP)
+			if p.distance_to(MINE) < 23.0: continue
+			var d := p.distance_to(p.clamp(USINE_SOL.position, USINE_SOL.end))
+			heights[j * N + i] = lerpf(mine_y, heights[j * N + i], smoothstep(0.0, 6.0, d))
+			if d < 1.0: _built[j * N + i] = 1
+	_terrasse(STATION_SOL, INF)
+	_terrasse(RAFF_SOL, RAFF_Y)
+	# fosses des silos : le sol passe sous le fond ; la paroi et le mur cachent la pente
+	for n in SPAWNS.size():
+		if SORTIES[n] != "silo": continue
+		var c: Vector2 = SPAWNS[n]
+		var y := heights[(roundi(c.y) + MAP) * N + roundi(c.x) + MAP] - BatSilo.FOND - 1.2
+		for j in range(roundi(c.y) + MAP - 8, roundi(c.y) + MAP + 9):
+			for i in range(roundi(c.x) + MAP - 8, roundi(c.x) + MAP + 9):
+				if Vector2(i - MAP, j - MAP).distance_to(c) < 6.9: heights[j * N + i] = y
+
+# aplanit un grand rectangle (y = INF : à la hauteur médiane du sol), raccordé en pente douce
+func _terrasse(sol: Rect2, y: float) -> void:
+	var hm := PackedFloat32Array()
+	for j in range(int(sol.position.y) + MAP, int(sol.end.y) + MAP):
+		for i in range(int(sol.position.x) + MAP, int(sol.end.x) + MAP): hm.append(heights[j * N + i])
+	hm.sort()
+	if y == INF: y = hm[hm.size() / 2]
+	for j in range(int(sol.position.y) - 14 + MAP, int(sol.end.y) + 15 + MAP):
+		for i in range(int(sol.position.x) - 14 + MAP, int(sol.end.x) + 15 + MAP):
+			var p := Vector2(i - MAP, j - MAP)
+			if lake_d(p.x, p.y) < 1.12 or p.distance_to(BASE) < 43.0: continue
+			var d := p.distance_to(p.clamp(sol.position, sol.end))
+			heights[j * N + i] = lerpf(y, heights[j * N + i], smoothstep(1.0, 13.0, d))
+			if d < 1.0: _built[j * N + i] = 1
 
 func _upload() -> void:
 	var arr := []
@@ -271,6 +332,7 @@ func _upload() -> void:
 # Renvoie false (rien creusé) si une construction est trop près : elle resterait en l air.
 func dig(c: Vector2, r: float, depth: float) -> bool:
 	var rim := r * 1.45
+	if maxf(absf(c.x), absf(c.y)) + rim > MAP - 2: return false
 	var q := PhysicsShapeQueryParameters3D.new()
 	var sp := SphereShape3D.new()
 	sp.radius = rim + 1.0
@@ -386,6 +448,7 @@ func _lake() -> void:
 		var rr := rng.randf_range(0.45, 0.95)
 		var p := LAKE + Vector2(cos(a), sin(a)) * LAKE_R * rr * (1.0 + 0.22 * big.get_noise_2d(cos(a) * 60.0 + 400.0, sin(a) * 60.0))
 		var size := Vector3(rng.randf_range(0.8, 3.2), rng.randf_range(0.25, 0.6), rng.randf_range(0.8, 2.6))
+		if BatRaffinerie.occupe(p - LAKE): continue
 		var b := StaticBody3D.new()
 		b.add_to_group("ice")
 		b.position = Vector3(p.x, LAKE_Y + size.y * 0.2, p.y)
@@ -488,6 +551,7 @@ func _rocks() -> void:
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		add_child(mmi)
+	loin.rochers(meshes, mat)
 	if lune(): _rubble(mat)
 
 # Lune : pierraille dense, par carrés de 25 m affichés seulement de près (léger pour les petites puces)
@@ -515,9 +579,9 @@ func _rubble(mat: Material) -> void:
 		st.generate_normals()
 		meshes.append(st.commit())
 	const SQ := 25.0
-	for gz in 15:
-		for gx in 15:
-			var o := Vector2(gx - 7, gz - 7) * SQ
+	for gz in 19:
+		for gx in 19:
+			var o := Vector2(gx - 9, gz - 9) * SQ
 			var pts: Array[Transform3D] = []
 			for i in 260:
 				var x := o.x + rng.randf_range(-0.5, 0.5) * SQ
@@ -584,7 +648,7 @@ static func environment(parent: Node) -> Dictionary:
 	sun.directional_shadow_max_distance = 140
 	sun.add_to_group("soleil")   # réglé par Settings.apply_quality
 	parent.add_child(sun)
-	sun.look_at_from_position(Vector3(70, lk.sun_h, 30), Vector3.ZERO, Vector3.UP)
+	sun.look_at_from_position(Vector3(SOLEIL.x, lk.sun_h, SOLEIL.y), Vector3.ZERO, Vector3.UP)
 	return {"env": env, "sun": sun, "sky_mat": sky_mat}
 
 # Lune : une seule étoile éclaire tout, donc toutes les matières réagissent pareil à sa lumière.

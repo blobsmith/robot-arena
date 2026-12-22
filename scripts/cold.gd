@@ -53,8 +53,8 @@ func _ready() -> void:
 	_make_textures()
 	for i in 3: _rocks.append(mars._rock_mesh(90 + i)[0])
 	# chauffages de départ (ils s'arrêtent un par un)
-	_add_heater("le chauffage de la Base Arès", Vector3(-8, mars.ground_y(-8, 12), 12), 20.0, 340.0)
-	_add_heater("le chauffage de la Mine de Fer", Vector3(26, mars.ground_y(26, 149.5), 149.5), 14.0, 260.0)
+	_add_heater("le chauffage de la Base Arès", Vector3(63, mars.ground_y(63, 61), 61), 20.0, 340.0)
+	_add_heater("le chauffage de la Mine de Fer", Vector3(13, mars.ground_y(13, 160), 160), 14.0, 260.0)
 	_add_heater("le chauffage du Pas de Tir", Vector3(Mars.PAD.x + 9.0, mars.pad_y + 0.4, Mars.PAD.y + 24.0), 14.0, 190.0)
 
 # ---------------- textures générées : anneau (alerte / refuge) et cratère (brûlé + fissures de lave)
@@ -126,8 +126,10 @@ func _light_heater(hd: Dictionary, end: float) -> void:
 func is_warm(p: Vector3) -> bool:
 	for fr in get_tree().get_nodes_in_group("fires"):
 		if (fr as Node3D).global_position.distance_to(p) < float(fr.get_meta("warm_r")): return true
+	if Vector2(p.x, p.z).distance_to(Mars.CENTRE) < BatRobots.RI and absf(p.y - mars.ground_y(Mars.CENTRE.x, Mars.CENTRE.y)) < 12.0: return true
+	if Vector2(p.x, p.z).distance_to(Mars.STATION + Vector2(0, BatStation.D.x)) < BatStation.RI and absf(p.y - mars.ground_y(Mars.STATION.x, Mars.STATION.y)) < 9.0: return true
 	for m in get_tree().get_nodes_in_group("spawn_modules"):
-		if Vector2(p.x - m.global_position.x, p.z - m.global_position.z).length() < 4.0: return true
+		if (m as SpawnModule).chaud(p): return true
 	for rf in refuges:
 		if Vector2(p.x - rf.pos.x, p.z - rf.pos.z).length() < rf.r: return true
 	return false
@@ -277,7 +279,7 @@ func _apply_sky() -> void:
 	sun.light_energy = lerpf(lk.sun_e, 0.22, n)
 	sun.light_color = (lk.sun as Color).lerp(Color("8fa8ff"), n)
 	var el := lerpf(lk.sun_h, 9.0, n)
-	sun.look_at_from_position(Vector3(70, el, 30), Vector3.ZERO, Vector3.UP)
+	sun.look_at_from_position(Vector3(Mars.SOLEIL.x, el, Mars.SOLEIL.y), Vector3.ZERO, Vector3.UP)
 
 # ---------------- météorites
 func _meteor_spot() -> Vector3:

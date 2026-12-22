@@ -167,6 +167,13 @@ func _constantes(S: Vector2) -> void:
 	Ui.txt(self, Vector2(r.end.x - 18, y + 31), str(player.sh), 22, bouc, 1, true)
 	Ui.icone(self, "vie", Vector2(x - 17, y + 50), 7.5, cv)
 	Ui.barre(self, Rect2(x, y + 40, w, 20), player.hp / 100.0, cv, 4, _vie)
+	if player.riding and is_instance_valid(player.riding):      # état du rover, à côté
+		var k := clampf(float(player.riding.hp) / Buggy.HP, 0.0, 1.0)
+		var cr := Ui.CLAIR if k > 0.4 else Ui.ORANGE.lerp(Ui.ROUGE, 0.5 + 0.5 * sin(t * 9.0))
+		var rr := Rect2(r.end.x + 10, r.end.y - 52, 172, 52)
+		Ui.plaque(self, rr)
+		Ui.txt(self, rr.position + Vector2(16, 24), "Rover", 18, cr)
+		Ui.barre(self, Rect2(rr.position + Vector2(16, 32), Vector2(rr.size.x - 32, 9)), k, cr, 5)
 	var cj := Color(Ui.CLAIR, 0.8)
 	if player.jet_fuel < Player.FUEL_BOOST: cj = Ui.ORANGE
 	if player.fuel_deny > 0.0 and fmod(player.fuel_deny, 0.2) < 0.1: cj = Ui.ROUGE

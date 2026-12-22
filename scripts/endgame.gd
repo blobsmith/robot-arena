@@ -512,8 +512,9 @@ func take(f: Fighter) -> void:
 	else:
 		announce(f.fname + " a pris la boîte ! Détruis-le pour la récupérer")
 
-# ================= buggy autonome (Cratère Rouge) : il affiche le code du coffre et y emmène le joueur
+# ================= rover (Cratère Rouge) : il affiche le code du coffre, et le joueur le conduit où il veut
 var buggy: Buggy
+var rover_base: Buggy
 func _build_rover_screen() -> void:
 	var p := Vector3(ROVER_T.x, mars.ground_y(ROVER_T.x, ROVER_T.y) + 0.3, ROVER_T.y)
 	_clear_rocks(p, 8.0)
@@ -522,11 +523,16 @@ func _build_rover_screen() -> void:
 	buggy.global_position = p
 	buggy.heading = atan2(-ROVER_T.x, -ROVER_T.y - 40.0)   # tourné vers la sortie du cratère
 	buggy.set_code(code_a)
-	# trajet : sortie du cratère, contourne le lac gelé et la Base Arès par l est, puis la mine par l ouest
-	var front := bunker.to_global(Vector3(0, 0, 12.0))
-	for q in [Vector2(20, -96), Vector2(52, -52), Vector2(60, 0), Vector2(42, 60), Vector2(10, 100), Vector2(-40, 128), Vector2(front.x, front.z)]:
-		buggy.route.append(Vector3(q.x, mars.ground_y(q.x, q.y), q.y))
+	buggy.depart = Transform3D(Basis(Vector3.UP, buggy.heading), p)
 	rover_pt = p + Vector3.UP
+	# un second rover attend devant la forteresse : le même, sans le code
+	var r := Mars.base(28, 24)
+	rover_base = Buggy.new()
+	rover_base.avec_code = false
+	add_child(rover_base)
+	rover_base.global_position = Vector3(r.x, mars.ground_y(r.x, r.y) + 0.3, r.y)
+	rover_base.heading = 0.3 - PI / 2
+	rover_base.depart = Transform3D(Basis(Vector3.UP, rover_base.heading), rover_base.global_position)
 
 # ================= déroulement
 func announce(s: String) -> void:
@@ -545,7 +551,7 @@ func _process(dt: float) -> void:
 	if knows_a and buggy: buggy.holo.reveler()
 	if not knows_a and player.alive and pp.distance_to(rover_pt) < 7.5:
 		knows_a = true
-		announce("Code du coffre : " + code_a + " — monte dans le rover, il va au Bunker 7")
+		announce("Code du coffre : " + code_a + " — prends le rover pour aller au Bunker 7")
 		Sfx.ui("beep", -6.0, 1.6)
 	# la boîte (invisible) suit celui qui la porte et tombe s il est détruit
 	if carrier:
@@ -635,6 +641,7 @@ func _freeze(on: bool) -> void:
 
 func _drop() -> void:
 	var p := carrier.global_position if is_instance_valid(carrier) else box.global_position
+	p = Vector3(clampf(p.x, -168, 168), p.y, clampf(p.z, -168, 168))      # jamais hors de portée du signal
 	carrier = null
 	dropped = true
 	_show_box(true)
@@ -653,6 +660,7 @@ func mettre_de_cote() -> void:
 		buggy.remove_from_group("vehicles")
 		buggy.queue_free()
 		buggy = null
+	rover_base.garer()
 
 # objectifs pour le HUD : [texte, fait]
 func objectives() -> Array:
@@ -673,6 +681,7 @@ func _box_txt() -> String:
 func markers() -> Array:
 	var m := []
 	m.append([rover_pt, Ui.ORANGE, "Rover", not knows_a])
+	if not rover_base.dead: m.append([rover_base.global_position, Ui.ORANGE, "Rover", false])
 	m.append([bunker.global_position, Ui.ORANGE, "Bunker 7", false])
 	if carrier != player and not done:
 		m.append([box.global_position, Ui.GLACE, _box_name(), true])
@@ -734,11 +743,11 @@ func start_launch() -> void:
 	cam.make_current()
 	_env = get_world_3d().environment
 	if _env: _fog0 = _env.fog_density
-	# plaine tout autour de la carte (vue d en haut), à la hauteur des montagnes du bord, même matière que le sol
+	# plaine au-delà du sol lointain (vue d en haut), même matière
 	var gm: Material = null
 	for ch in mars._body.get_children():
 		if ch is MeshInstance3D: gm = (ch as MeshInstance3D).material_override
-	var M := float(Mars.MAP)
+	var M := Lointain.FIN
 	var E := 3000.0
 	for r: Rect2 in [Rect2(-E, -E, 2 * E, E - M), Rect2(-E, M, 2 * E, E - M), Rect2(-E, -M, E - M, 2 * M), Rect2(M, -M, E - M, 2 * M)]:
 		var mi := MeshInstance3D.new()
@@ -746,7 +755,7 @@ func start_launch() -> void:
 		pm.size = r.size + Vector2(2, 2)
 		mi.mesh = pm
 		mi.material_override = gm if gm else _m("farground", Color("a8643c"), 0.0, 0.0, 1.0)
-		mi.position = Vector3(r.get_center().x, 26.0, r.get_center().y)
+		mi.position = Vector3(r.get_center().x, -0.4, r.get_center().y)
 		add_child(mi)
 	var sun := get_tree().get_first_node_in_group("soleil") as Node3D
 	if sun: _sun_dir = sun.global_basis.z.normalized()

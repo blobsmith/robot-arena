@@ -41,12 +41,13 @@ func _ready() -> void:
 		if not args.has("nobots"): _make_modules()
 		Settings.apply_quality()
 	player = Player.new()
-	player.position = Vector3(0, 0.2, 0)
+	var dep := Mars.base(0, 34) if mars else Vector2(0, 34)      # devant la forteresse
+	player.position = Vector3(dep.x, gy(dep.x, dep.y) + 0.2, dep.y)
 	add_child(player)
 	player.add_to_group("player")
 	# droïdes d entretien qui se promènent dans la base
 	if mars:
-		for dp in [Vector2(3, 4), Vector2(-12, -10), Vector2(14, -16)]:
+		for dp in [Mars.base(-8, 28), Mars.base(-20, -24), Mars.base(6, 33)]:
 			var dr := Droid.new()
 			dr.position = Vector3(dp.x, gy(dp.x, dp.y) + 0.2, dp.y)
 			dr.add_to_group("droid")
@@ -82,7 +83,8 @@ func _ready() -> void:
 		d.set_script(load("res://scripts/dummy.gd"))
 		var a := -0.9 + i * 0.36
 		var dist := 12.0 + (i % 3) * 8.0
-		d.position = Vector3(sin(a) * dist, gy(sin(a) * dist, cos(a) * dist) + 0.3, cos(a) * dist)
+		var dz := cos(a) * dist + (34.0 if mars else 0.0)
+		d.position = Vector3(sin(a) * dist, gy(sin(a) * dist, dz) + 0.3, dz)
 		d.yaw = a + PI
 		d.fname = "Cible " + str(i + 1)
 		add_child(d)
@@ -174,6 +176,7 @@ func _ready() -> void:
 		ui.carte = mp
 		if args.has("bigmap"): mp.big = true   # test
 	add_child(layer)
+	if mars: add_child(SignalPerdu.new(player, layer))
 	# fin de partie : code, boîte, fusée
 	if mars and not args.has("noend"):
 		var eg := Endgame.new(mars, player)
@@ -403,7 +406,7 @@ func _far_spot() -> Vector3:
 		var d := randf_range(55.0, 150.0) if not args.has("near") else randf_range(18.0, 35.0)
 		var x := player.global_position.x + cos(a) * d if player.is_inside_tree() else cos(a) * d
 		var z := player.global_position.z + sin(a) * d if player.is_inside_tree() else sin(a) * d
-		if absf(x) < 160 and absf(z) < 160:
+		if absf(x) < 160 and absf(z) < 160 and not (mars and mars.in_zone_build(x, z)):
 			return Vector3(x, gy(x, z) + 0.5, z)
 	return Vector3(120, gy(120, 0) + 0.5, 0)
 
@@ -416,17 +419,13 @@ func _make_modules() -> void:
 	for sp: Vector2 in SPAWNS:
 		var m := SpawnModule.new()
 		m.add_to_group("spawn_modules")
-		var dir := -sp.normalized()
+		m.genre = Mars.SORTIES[modules.size()]
+		var dir := -sp.normalized()      # façade tournée vers le centre de la carte
+		if m.genre == "usine": dir = -dir      # bras de l usine : vers l extérieur
 		m.rotation.y = atan2(dir.x, dir.y)
-		# plancher au-dessus du point le plus haut de l emprise
-		var top := -INF
-		for cx in [-4, 0, 4]:
-			for cz in [-4, 0, 4]:
-				var q := Vector3(cx, 0, cz).rotated(Vector3.UP, m.rotation.y)
-				top = maxf(top, gy(sp.x + q.x, sp.y + q.z))
-		m.position = Vector3(sp.x, top + 0.25, sp.y)
+		m.position = Vector3(sp.x, gy(sp.x + dir.x * 9.0, sp.y + dir.y * 9.0) + 0.02, sp.y)
 		add_child(m)
-		m.build(gy)
+		m.build()
 		modules.append(m)
 
 # met f dans un module libre (loin du joueur pour les robots), porte fermée pendant wait s
@@ -461,7 +460,7 @@ func _sas_msg(wait: float) -> void:
 const TURRETS := Mars.TURRETS
 
 # stations de drones : x, angle, z
-const STATIONS := [Vector3(36, 0.6, -26), Vector3(-42, 2.2, 118), Vector3(50, -1.0, -112)]
+const STATIONS := [Vector3(56, 0.6, -8), Vector3(-42, 2.2, 118), Vector3(50, -1.0, -112)]
 
 func _on_drone_destroyed(by: Fighter, dr: Drone) -> void:
 	print("FEED ", (by.fname if by else "-"), " -> drone t=", Time.get_ticks_msec() / 1000)
@@ -478,6 +477,8 @@ func _feed(by: Fighter, v: Fighter) -> void:
 		ui.add_feed(("Tu as détruit " if by == player else by.fname + " a détruit ") + ("toi" if v == player else who))
 	elif v.last_cause == "froid":
 		ui.add_feed(who + (" as gelé" if v == player else " a gelé"))
+	elif v.last_cause == "signal":
+		ui.add_feed(who + (" as perdu le signal" if v == player else " a perdu le signal"))
 	elif v.last_cause == "tourelle":
 		ui.add_feed(who + (" as été abattu par une tourelle" if v == player else " a été abattu par une tourelle"))
 	elif v.last_cause == "drone":
@@ -497,11 +498,12 @@ func _on_bot_died(by: Fighter, b) -> void:      # robot, ou joueur distant chez 
 func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
 	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par une tourelle" if player.last_cause == "tourelle" else ""))))
-	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else "Détruit") + why + " — réapparition dans " + ("%d secondes" % roundi(duel.retour) if duel else "un instant")
+	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else ("Signal perdu, robot éteint" if player.last_cause == "signal" and not by else "Détruit")) + why + " — réapparition dans " + ("%d secondes" % roundi(duel.retour) if duel else "un instant")
 	if Net.client(): return      # l hôte dira où et quand on réapparaît
 	await get_tree().create_timer(duel.retour if duel else 3.5, false).timeout
 	ui.center_msg = ""
-	var rp := Vector3(0, gy(0, 0) + 0.5, 0)
+	var dep := Mars.base(0, 34)
+	var rp := Vector3(dep.x, gy(dep.x, dep.y) + 0.5, dep.y)
 	if cold and cold.refuges.size():
 		var r: Dictionary = cold.refuges[randi() % cold.refuges.size()]
 		rp = r.pos + Vector3(2, 1, 2)
@@ -611,18 +613,6 @@ func _process(_dt: float) -> void:
 		if zn != cur_zone:
 			cur_zone = zn
 			if zn != "": ui.show_zone(zn)
-	if args.has("shtest") and frame == 30:   # test : bouclier vide, vie à 40, devant la borne du 1er module d habitation + un kit à côté
-		player.global_position = Vector3(-24.5, mars.ground_y(0, 0) + 2.45, 9.0)
-		player.velocity = Vector3.ZERO
-		player.yaw = 0.0
-		player.sh = 0
-		player.hp = 40
-		if args["shtest"] == "empty": player.global_position.z = 4.0
-		if args["shtest"] == "kit": RepairKit.spawn(self, player.global_position + Vector3(0, 0.3, 0.6))
-	if args.has("inhab") and frame == 30:   # test : sur le plancher du 1er module d habitation
-		player.global_position = Vector3(-25.0, mars.ground_y(0, 0) + 2.45, 8.0)
-		player.velocity = Vector3.ZERO
-		player.yaw = 0.0
 	if args.has("dbgpose") and frame % 30 == 0:   # test : hauteur des pieds et du bassin par rapport au joueur
 		var sk := player.sk
 		var f := func(n: String) -> float: return (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("mixamorig_" + n)).origin).y - player.global_position.y

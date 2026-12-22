@@ -60,6 +60,11 @@ var exit_wait := 0.0
 var duel: Duel = null   # mode élimination : va vers les adversaires au lieu de se promener
 var _repere := Vector3.ZERO   # modes à deux camps : où il était il y a 2 s, pour voir s il est coincé
 var _repere_t := 0.0
+var _bloque := 0            # secondes passées à pousser contre un obstacle sans avancer
+var _bloque_t := 0.0
+var _bloque_p := Vector3.ZERO
+var _fuite := 0.0          # il se dégage : marche vers _fuite_d pendant ce temps
+var _fuite_d := Vector2.ZERO
 var _butin_t := 0.0     # temps passé à courir après la même arme ; négatif : il y a renoncé pour un moment
 var cap_t := 0.0        # avant de choisir une nouvelle direction
 var gren_cd := 3.0      # commando : délai avant la prochaine grenade
@@ -210,6 +215,7 @@ func _physics_process(dt: float) -> void:
 	mem -= dt
 	think -= dt
 	cap_t -= dt
+	if _butin_t < 0.0: _butin_t = minf(0.0, _butin_t + dt)
 	if duel: _degage(dt)
 	if think <= 0:
 		think = randf_range(0.3, 0.6)
@@ -237,7 +243,7 @@ func _physics_process(dt: float) -> void:
 			vis = false
 			if mem <= 0: target = null
 		# sans ennemi en vue : va chercher la boîte au sol ou une arme s il lui reste une place
-		var goal := _loot_goal() if target == null and not (duel and (_butin_t < 0.0 or cap_t > 1.0 or duel.sans_butin(self))) else Vector3.INF
+		var goal := _loot_goal() if target == null and _butin_t >= 0.0 and not (duel and (cap_t > 1.0 or duel.sans_butin(self))) else Vector3.INF
 		if goal != Vector3.INF:
 			_butin_t += 0.45
 			if _butin_t > 7.0: _butin_t = -20.0
@@ -309,7 +315,7 @@ func _physics_process(dt: float) -> void:
 		var side := 0.0 if crouch else (0.4 if kind == "colosse" else 0.8)
 		mv = f * fwd + r * strafe * side
 		if duel and duel.fonce(self):      # avance vers l objectif sans cesser de se battre
-			var o := Vector2(wx - global_position.x, wz - global_position.z)
+			var o := _vers(wx, wz)
 			crouch = false
 			if o.length() > 1.0: mv = o.normalized() + r * strafe * side * 0.35
 		var want := _pick(dist)
@@ -330,7 +336,7 @@ func _physics_process(dt: float) -> void:
 					pause_t = randf_range(0.5, 1.1) * PAUSE
 	else:
 		crouch = false
-		var d := Vector2(wx - global_position.x, wz - global_position.z)
+		var d := _vers(wx, wz)
 		if d.length() > 0.1:
 			yaw = lerp_angle(yaw, atan2(d.x, d.y), minf(1.0, 4.0 * dt))
 			mv += d.normalized()
@@ -344,10 +350,13 @@ func _physics_process(dt: float) -> void:
 		elif cold.cold_on and not warm:
 			var rp := cold.nearest_refuge(global_position)
 			if rp != Vector3.INF:
-				var d := Vector2(rp.x - global_position.x, rp.z - global_position.z)
+				var d := _vers(rp.x, rp.z)
 				mv = d.normalized() + mv * 0.3
 				sp = K.speed * 1.1
 				if not t: yaw = lerp_angle(yaw, atan2(d.x, d.y), minf(1.0, 4.0 * dt))
+	if absf(global_position.x) > 168.0: mv.x = -signf(global_position.x)      # il ne sort pas de la zone de signal
+	if absf(global_position.z) > 168.0: mv.y = -signf(global_position.z)
+	mv = _debloque(dt, mv)
 	sp *= 1.0 - 0.35 * frost
 	if mv.length() > 1: mv = mv.normalized()
 	var fd := Vector2(sin(yaw), cos(yaw)).dot(mv.normalized()) if mv.length() > 0.01 else 1.0
@@ -357,6 +366,8 @@ func _physics_process(dt: float) -> void:
 	_set_h(h_crouch if crouch else h_stand)
 	velocity.x = mv.x * sp
 	velocity.z = mv.y * sp
+	velocity += projete
+	projete = projete.move_toward(Vector3.ZERO, dt * 26.0)
 	velocity.y -= GRAV * dt
 	move_and_slide()
 	var hv := Vector2(get_real_velocity().x, get_real_velocity().z)
@@ -370,9 +381,49 @@ func _physics_process(dt: float) -> void:
 	air_t = 0.0 if is_on_floor() else air_t + dt
 	if global_position.y < -30: revive(Vector3(0, 5, 0))
 
+# coincé contre un mur ou dans un recoin : au bout de 3 s il en sort en courant (par la porte s il est dans un bâtiment
+# de départ), au bout de 8 s il est reposé dehors
+func _debloque(dt: float, mv: Vector2) -> Vector2:
+	_bloque_t += dt
+	if _bloque_t >= 1.0:
+		_bloque_t = 0.0
+		if global_position.distance_to(_bloque_p) > 0.7 or mv.length() < 0.3: _bloque = 0
+		else: _bloque += 1
+		_bloque_p = global_position
+		if _bloque >= 3:
+			_butin_t = -20.0
+			var m := _pres_module()
+			_fuite = 1.6
+			_fuite_d = Vector2.from_angle(randf() * TAU)
+			if m and _bloque < 5: _fuite_d = _vers(m.exit_point().x, m.exit_point().z).normalized()
+			if _bloque >= 8:
+				_bloque = 0
+				_fuite = 0.0
+				if m: global_position = m.exit_point() + Vector3.UP * 0.4
+				else: global_position += Vector3(_fuite_d.x * 3.0, 3.0, _fuite_d.y * 3.0)
+				velocity = Vector3.ZERO
+	if _fuite <= 0.0: return mv
+	_fuite -= dt
+	if is_on_floor() and _bloque >= 4: velocity.y = 8.5
+	return _fuite_d
+
+func _pres_module() -> SpawnModule:
+	var best: SpawnModule = null
+	var bd := INF
+	for m: SpawnModule in get_tree().get_nodes_in_group("spawn_modules"):
+		var d := m.global_position.distance_to(global_position)
+		if d < float(m.G.rayon) + (8.0 if m.genre == "usine" else 4.0) and d < bd:
+			bd = d
+			best = m
+	return best
+
+# direction à suivre pour rejoindre (x, z) : tout droit, sauf autour et à l intérieur de l usine de robots et de la station, et autour de l usine de pompage
+func _vers(x: float, z: float) -> Vector2:
+	var p := Vector2(global_position.x, global_position.z)
+	return BatRaffinerie.chemin(p, BatStation.chemin(p, BatRobots.chemin(p, Vector2(x, z)))) - p
+
 # deux camps : un robot qui n avance plus vers son but s écarte franchement pendant 2 s
 func _degage(dt: float) -> void:
-	if _butin_t < 0.0: _butin_t = minf(0.0, _butin_t + dt)
 	_repere_t += dt
 	if _repere_t < 2.0: return
 	_repere_t = 0.0
@@ -398,13 +449,15 @@ func _exit_module(dt: float) -> void:
 	var d := Vector2(exit_pt.x - global_position.x, exit_pt.z - global_position.z)
 	var mv := Vector2.ZERO
 	if exit_wait <= 0.0:
-		if d.length() < 1.2 or exit_wait < -6.0:
+		if d.length() < 1.6 or exit_wait < -9.0:
 			exit_pt = Vector3.INF
 		else:
 			yaw = lerp_angle(yaw, atan2(d.x, d.y), minf(1.0, 6.0 * dt))
 			mv = d.normalized()
 	velocity.x = mv.x * K.speed
 	velocity.z = mv.y * K.speed
+	velocity += projete
+	projete = projete.move_toward(Vector3.ZERO, dt * 26.0)
 	velocity.y -= GRAV * dt
 	move_and_slide()
 	var hv := Vector2(get_real_velocity().x, get_real_velocity().z)

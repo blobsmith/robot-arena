@@ -12,9 +12,9 @@ const RAYON := 14.0          # zone à tenir
 const ZONE := Vector2(-60, -101)     # devant la navette, sur la dalle
 const V_PORTEUR := 5.2       # vitesse d un robot qui porte le drapeau (le joueur, lui, ne peut plus sprinter)
 # bases de chaque côté de la navette, à la même distance : [drapeau, modules de départ]
-const BASES := [[Vector2(-98, -6), [5, 9]], [Vector2(45, -50), [0, 8]]]
+const BASES := [[Vector2(-98, -6), [5, 9]], [Vector2(45, -50), [4, 8]]]
 # obstacles à contourner pour les robots : [centre, rayon]
-const OBSTACLES := [[Vector2(-125, -95), 36.0], [Vector2(-60, -127), 13.0], [Vector2(-26, -122), 12.0], [Vector2.ZERO, 46.0]]
+const OBSTACLES := [[Vector2(-125, -95), 36.0], [Vector2(-60, -127), 13.0], [Vector2(-26, -122), 12.0], [Mars.BASE, 44.0]]
 
 var drapeaux := {}           # camp -> Drapeau
 var tenant := 0              # camp pour qui tourne le décompte (0 : aucun drapeau planté)
@@ -272,8 +272,8 @@ func vise(b: Bot) -> Vector3:
 	if role[b] == "attaque": return _detour(b)
 	return mien.maison.move_toward(centre, 14.0) + dec      # défense : entre son drapeau et la navette
 
-# deux itinéraires pour aller voler : par le nord (près de la navette) ou par le sud de la Base Arès
-const VOIES := [Vector2(-15, -58), Vector2(-8, 58)]
+# deux itinéraires pour aller voler : par le nord (près de la navette) ou par le centre de la carte
+const VOIES := [Vector2(-15, -58), Vector2(-6, 46)]
 func _detour(b: Bot) -> Vector3:
 	var but: Vector3 = drapeaux[autre(b.team)].maison
 	if b.global_position.distance_to(drapeaux[b.team].maison) < 45.0 and not _voie.has(b): _voie[b] = VOIES[0 if randf() < 0.6 else 1]
@@ -309,7 +309,7 @@ func _contourne(a: Vector3, b: Vector3) -> Vector3:
 	var p := Vector2(a.x, a.z)
 	var q := Vector2(b.x, b.z)
 	var l := OBSTACLES.duplicate()
-	for m: SpawnModule in main.modules: l.append([Vector2(m.global_position.x, m.global_position.z), 7.5])
+	for m: SpawnModule in main.modules: if m.genre != "usine": l.append([Vector2(m.global_position.x, m.global_position.z), float(m.G.rayon)])
 	var ou := q
 	var pres := INF
 	for o: Array in l:

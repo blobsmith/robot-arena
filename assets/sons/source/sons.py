@@ -7,8 +7,8 @@ def j(x, p=.06): return x * R.uniform(1 - p, 1 + p)
 NIVEAU = dict(pistol=-10.5, smg=-11, ar=-8.5, mg=-9.5, pump=-6.5, sniper=-6.5, turret=-9, laser=-9, beam_charge=-8, beam_fire=-5, reload=-15,
     hit_metal=-14, hit_dirt=-13, hitmarker=-15, bounce=-15, shield_hit=-12, dome_hit=-11, dome_break=-8, death=-10, explosion=-5, meteor=-8,
     loin_leger=-14, loin_lourd=-11, loin_explosion=-8, step=-15, land=-10, jump=-12, build=-11, door=-10, beep=-13, alarm=-11,
-    fire=-15, drone=-13, moteur=-11, borne=-14, jet=-11, rocket=-7, wind=-12, lune=-12)
-BOUCLES = ('fire', 'drone', 'moteur', 'borne', 'jet', 'rocket', 'wind', 'lune')
+    fire=-15, drone=-13, rover_sifflement=-13, rover_effort=-12, rover_roulement=-11, borne=-14, jet=-11, rocket=-7, wind=-12, lune=-12)
+BOUCLES = ('fire', 'drone', 'rover_sifflement', 'rover_effort', 'rover_roulement', 'borne', 'jet', 'rocket', 'wind', 'lune')
 def sortie(nom, x, mono=False):
     if mono: x = x.mean(1, keepdims=True)
     r = fort(x)
@@ -119,14 +119,18 @@ def brise():
     return fini(echo(o, VASTE, .3), gras=1.7, eq=(28, 25, 23, 19, 5))
 sortie('dome_break', brise())
 
+def masse(f0, f1, dec, mou=.012):              # une lourde masse qui se pose : grave et mate, aucun claquement
+    n = N(1.0); o = st(balaye(n, f0, f1, .05, dec, mou)) * 2.2 + st(balaye(n, f0 * 1.9, f1 * 2, .04, dec * .6, mou)) * .7
+    return o + couches(n, [(45, 220, 1.3, dec * .9, mou), (220, 700, .5, dec * .45, mou), (700, 2200, .12, dec * .5, mou * 1.5)])
+def mat(x, f=900): return filtre(x, 0, f, 4)           # plus rien de sec : une chute ne doit pas craquer
 def mort():
+    """le robot s éteint (ses moteurs ralentissent), puis la carcasse s affaisse en deux masses sourdes"""
     n = N(2.4); t = T(n)
-    ph = np.cumsum(38 + 300 * np.exp(-t * 2.6) * (1 + .06 * np.sin(2 * np.pi * 17 * t))) / SR
-    x = filtre(scie(ph) + scie(ph * 1.011) + scie(ph * .5), 0, 1500) * env(n, .42, .004) * .55
-    o = np.stack([x, np.roll(x, 130)], 1) + st(balaye(n, 220, 45, .03, .16)) * 1.6 + couches(n, [(150, 900, 1., .09), (900, 7000, .7, .03)])
-    for d, f, a in ((.0, 190, 1.2), (.34, 150, .9), (.47, 230, .6), (.62, 120, 1.1), (.71, 260, .5)): poser(o, piece(0, f, a, .09, 1.6), d)   # la carcasse tombe
-    for _ in range(30): m = N(.02); poser(o, bruit(m, 2000, 12000) * env(m, .003) * R.uniform(.1, .5), R.uniform(.02, .9))                    # étincelles
-    return fini(echo(sat(o, 1.3), DEHORS, .2), gras=1.8, eq=(27, 38, 25, 8, 2))
+    ph = np.cumsum(34 + 210 * np.exp(-t * 2.2)) / SR
+    x = filtre(scie(ph) + scie(ph * 1.007) + .8 * np.sin(np.pi * ph), 0, 750) * env(n, .5, .012) * .7
+    o = np.stack([x, np.roll(x, 130)], 1) + couches(n, [(90, 500, .8, .16, .006), (500, 1800, .25, .22, .02)])
+    for d, f, a in ((.36, 120, 1.0), (.60, 88, 1.25)): poser(o, masse(f, 38, .15) * a, d)
+    return mat(fini(echo(sat(o, 1.3), DEHORS, .22), gras=1.8, eq=(18, 50, 28, 3, 1)), 1500)
 sortie('death', mort())
 
 # ------------------------------------------------------------ explosions
@@ -175,10 +179,11 @@ for v in range(1, 7):
     o += st(metal(n, j(230, .15), 7, .035, .004)) * .28 + st(servo(n, j(260, .1), j(400, .1), .2, .05))
     gravier(o, 22, .13, .4, .006)
     sortie(f'step_{v}', fini(echo(sat(o, 1.5), SALLE, .06), gras=1.7, eq=(28, 37, 22, 10, 3)), mono=True)
+# réception : les deux pieds se posent l un après l autre, les jambes amortissent (vérins), la poussière s étale
 for v in (1, 2, 3):
-    n = N(1.0); o = st(balaye(n, j(190), j(46), .035, .14)) * 2.3 + couches(n, [(60, 300, 1.2, .09), (300, 1400, .6, .035), (1400, 7000, .3, .015)])
-    o += st(metal(n, j(150), 9, .10, .006)) * .6 + st(metal(n, j(270), 7, .05, .07)) * .3 + st(servo(n, 420, 210, .4, .08)); gravier(o, 60, .4, .4, .02)
-    sortie(f'land_{v}', fini(echo(sat(o, 1.6), DEHORS, .14), gras=1.8, eq=(36, 36, 20, 6, 2)), mono=True)
+    n = N(1.1); o = np.zeros((n, 2)); poser(o, masse(j(125), 42, .11), 0); poser(o, masse(j(100), 38, .13) * .7, j(.05, .2))
+    u = np.clip(T(n) / .38, 0, 1); o += couches(n, [(350, 1600, .30, .13, .05), (1600, 4200, .09, .12, .06)]) + st(servo(n, j(210), j(95), .38, .16)) * (1 - u)[:, None]
+    sortie(f'land_{v}', mat(fini(echo(sat(o, 1.4), DEHORS, .12), gras=1.7, eq=(40, 40, 16, 3.4, .6))), mono=True)
 def saut():
     n = N(.8); o = couches(n, [(70, 300, 1.1, .16, .02), (300, 1600, .8, .13, .025), (1600, 7000, .35, .10, .03)]) + st(balaye(n, 95, 190, .12, .13, .012)) * 1.1
     return fini(echo(sat(o + st(servo(n, 190, 420, .28, .22)), 1.3), DEHORS, .1), gras=1.7, eq=(20, 36, 28, 13, 3))
@@ -237,11 +242,22 @@ n = N(4); t = T(n); x = sum(a * np.sin(2 * np.pi * f * t + p) for f, a, p in ((5
 o = np.stack([x, np.roll(x, 300)], 1) * (.75 + .25 * np.sin(2 * np.pi * 13 * t))[:, None] + fond(n, [(150, 900, .5), (900, 4000, .16)]) * (.7 + .3 * np.sin(2 * np.pi * 26 * t))[:, None]
 sortie('drone', fini(o, .6, 1.7, boucle=True))
 
-# moteur du rover : à vitesse 1 il tourne vite ; ralenti, il gronde
-n = N(4); t = T(n); x = filtre(np.tile(sum(scie(f * t) * a for f, a in ((70, 1), (70.5, .8), (140, .5), (35, .9))), 2), 0, 900)[n:]
-o = np.stack([x, np.roll(x, 260)], 1) * .6 + st(.22 * np.sin(2 * np.pi * 560 * t + 1.2 * np.sin(2 * np.pi * 70 * t)) + .1 * np.sin(2 * np.pi * 845 * t))
-o += fond(n, [(40, 200, .8), (200, 1000, .35), (1000, 4000, .08)]) * lent(n, 60, .6, 1)[:, None]
-sortie('moteur', fini(o, .75, 1.8, boucle=True))
+# rover électrique, trois couches (la hauteur suit la vitesse dans le jeu, voir buggy.gd)
+# 1. sifflement des moteurs : à vitesse 1, 1,8 kHz ; ses sous-harmoniques lui donnent du corps, huit moteurs jamais tout à fait d accord
+n = N(4); t = T(n); vib = 2 * np.pi * np.cumsum(1 + .0022 * np.sin(2 * np.pi * 5.5 * t) + .0016 * np.sin(2 * np.pi * 2.25 * t)) / SR
+def chant(l, d=0): return sum(a * np.sin(f * vib + p + d * k) for k, (f, a, p) in enumerate(l))
+l = ((150, .30, 0), (300, .34, 1), (450, .30, 2), (900, .55, 0), (902, .30, 1), (1350, .22, 2), (1800, .85, 0), (1804.5, .5, 1), (1791, .35, 2), (2700, .20, 1), (3600, .26, 0), (3609, .15, 2), (5400, .07, 1))
+o = np.stack([chant(l), chant(l, .7)], 1) * (.86 + .14 * np.sin(2 * np.pi * 18.75 * t))[:, None] + fond(n, [(1200, 2600, .10), (3000, 7000, .05)])
+sortie('rover_sifflement', fini(o, .7, 1.5, boucle=True))
+# 2. effort : l onduleur découpe le courant, les engrenages hurlent ; on l entend surtout à l accélération et au freinage
+x = sum(a * np.sin(2 * np.pi * f * t + 1.4 * np.sin(2 * np.pi * 75 * t) + p) for f, a, p in ((225, .7, 0), (450, .6, 1), (675, .5, 2), (1125, .55, 0), (1131, .35, 1), (2250, .30, 2), (2400, .22, 0), (4500, .10, 1)))
+g = filtre(np.tile(scie(75 * t) + .8 * scie(75.5 * t), 2), 0, 700)[n:]
+o = np.stack([x, np.roll(x, 210)], 1) * .8 + st(g) * .8 + fond(n, [(300, 1500, .22)]) * (.7 + .3 * np.sin(2 * np.pi * 37.5 * t))[:, None]
+sortie('rover_effort', fini(o, .75, 1.9, boucle=True))
+# 3. roulement : huit pneus dans le régolithe, la caisse gronde
+def caillou(): m = N(.05); f = R.uniform(180, 1500); return bruit(m, f, f * 2.4) * env(m, R.uniform(.003, .012), .001) * R.pareto(2.4) * .5
+o = fond(n, [(38, 150, 1.2), (150, 520, .7), (520, 2200, .28)]) * lent(n, 90, .55, 1)[:, None] + grains(n, 520, 0, caillou)
+sortie('rover_roulement', fini(o, .8, 1.9, boucle=True))
 
 n = N(4); t = T(n); x = sum(a * np.sin(2 * np.pi * f * t) for f, a in ((98, 1), (98.5, .8), (196, .6), (294, .35), (392.5, .25), (784, .1)))
 sortie('borne', fini(np.stack([x, np.roll(x, 400)], 1) * (.7 + .3 * np.sin(2 * np.pi * 2 * t))[:, None] + fond(n, [(2000, 6000, .05)]), .5, 1.4, boucle=True))

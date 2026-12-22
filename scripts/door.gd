@@ -1,7 +1,7 @@
 class_name SlideDoor
 extends Node3D
 # Porte coulissante qu'on ouvre et ferme (joueur : □ / R à côté ; les robots l'ouvrent en arrivant devant).
-# Repère local : origine = milieu du bas de l'ouverture, la porte glisse le long de +X (ou -X si slide < 0).
+# Repère local : origine = milieu du bas de l'ouverture, la porte glisse de « slide » mètres selon « axe » (+X, ou vers le bas pour les sorties des robots).
 # Le panneau est un vrai solide : porte fermée, on ne passe pas.
 
 signal changed(open: bool)
@@ -14,14 +14,16 @@ var locked := false       # module de départ pendant le compte à rebours
 var w := 2.0
 var h := 2.6
 var slide := 2.1
+var axe := Vector3.RIGHT
 var panel: StaticBody3D
 var _tw: Tween
 
-static func make(parent: Node3D, pos: Vector3, size: Vector3, slide_by: float, body_m: Material, trim_m: Material, open := false) -> SlideDoor:
+static func make(parent: Node3D, pos: Vector3, size: Vector3, slide_by: float, body_m: Material, trim_m: Material, open := false, vers := Vector3.RIGHT) -> SlideDoor:
 	var d := SlideDoor.new()
 	d.w = size.x
 	d.h = size.y
 	d.slide = slide_by
+	d.axe = vers
 	d.position = pos
 	parent.add_child(d)
 	d._build(size.z, body_m, trim_m)
@@ -70,7 +72,7 @@ func use_point() -> Vector3:
 
 func near(p: Vector3) -> bool:
 	var u := use_point()
-	return Vector2(p.x - u.x, p.z - u.z).length() < REACH and absf(p.y + 1.0 - u.y) < 2.2
+	return Vector2(p.x - u.x, p.z - u.z).length() < maxf(REACH, w / 2 + 1.0) and absf(p.y + 1.0 - u.y) < 2.2
 
 func label() -> String:
 	if locked: return ""
@@ -96,11 +98,11 @@ func set_open(o: bool, instant := false) -> void:
 	if o == is_open and not instant: return
 	is_open = o
 	if _tw: _tw.kill()
-	var x := slide if o else 0.0
+	var x := Vector3(0, h / 2, 0) + (axe * slide if o else Vector3.ZERO)
 	if instant:
-		panel.position.x = x
+		panel.position = x
 	else:
 		_tw = create_tween()
-		_tw.tween_property(panel, "position:x", x, TIME).set_trans(Tween.TRANS_SINE)
+		_tw.tween_property(panel, "position", x, TIME).set_trans(Tween.TRANS_SINE)
 		Sfx.at("door", use_point(), 0.0, 1.0 if o else 0.97, 6.0)
 	changed.emit(o)

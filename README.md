@@ -2,9 +2,9 @@
 
 Battle royale de robots sur Mars, fait avec **Godot 4.7.2**.
 
-Tu choisis ton perso et la difficulté, tu sors du module de départ, puis tu dois trouver le code du coffre
+Tu choisis ton perso et la difficulté, tu sors de l'usine de robots, d'un silo, d'une capsule ou d'un hangar, puis tu dois trouver le code du coffre
 (sur le rover), ouvrir le coffre du Bunker 7, rapporter la boîte et faire décoller la fusée avant les autres robots.
-Attention aux drones, aux tourelles et aux autres robots !
+Attention aux drones, aux tourelles et aux autres robots ! Et ne t'éloigne pas trop : l'image grésille, puis le signal se perd et ton robot s'éteint.
 
 ## Lancer le jeu
 
@@ -21,6 +21,8 @@ Attention aux drones, aux tourelles et aux autres robots !
 | Tirer · viser | R2 · L2 | clic gauche · clic droit |
 | Changer d'arme | R1 / L1 | E / A |
 | Recharger / utiliser (portes, rover…) | □ | R |
+| Conduire le rover : gaz / frein · volant | stick gauche ↑ ↓ · ← → | Z / S · Q / D |
+| Descendre du rover | □ ou ✕ | R ou Espace |
 | Construction | ○ | B |
 | Carte | Créer / pavé tactile | M |
 | Pause (difficulté, graphismes, retour au menu) | Options | Échap |

@@ -59,7 +59,7 @@ var frozen := false              # console ouverte ou cinématique : le perso ne
 var endgame: Endgame = null      # objectifs de fin de partie (□ / R : utiliser)
 var near_pick: Pickup = null     # arme au sol à portée
 var near_door: SlideDoor = null  # porte de bâtiment à portée
-var near_vehicle: Buggy = null   # buggy à portée (on peut monter)
+var near_vehicle: Buggy = null   # rover à portée (on peut monter)
 var riding: Buggy = null         # buggy où l on est assis
 
 func _try_build(t: String) -> void:
@@ -96,7 +96,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 72
 	cam.near = 0.08
-	cam.far = 900
+	cam.far = 2600
 	cam.top_level = true
 	add_child(cam)
 	cam.make_current()
@@ -203,6 +203,19 @@ func _shield_regen(dt: float) -> void:
 func shield_max() -> int: return MAX_SH
 func hp_max() -> int: return MAX_HP
 
+# stick gauche + ZQSD (y : -1 = vers l avant)
+func _deplacement() -> Vector2:
+	var mx := _dz(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), 0.1)
+	var my := _dz(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y), 0.1)
+	if Input.is_physical_key_pressed(KEY_D): mx += 1
+	if Input.is_physical_key_pressed(KEY_A): mx -= 1
+	if Input.is_physical_key_pressed(KEY_W): my -= 1
+	if Input.is_physical_key_pressed(KEY_S): my += 1
+	if auto_move != Vector2.ZERO:
+		mx = auto_move.x
+		my = -auto_move.y
+	return Vector2(mx, my)
+
 func _physics_process(dt: float) -> void:
 	var S := Settings
 	_shield_regen(dt)
@@ -290,7 +303,7 @@ func _physics_process(dt: float) -> void:
 				pitch = clampf(pitch + (0.035 if w.has("pel") else 0.005), -1.45, 1.45)
 				_rumble(0.8 if w.has("pel") else (0.6 if mini else 0.35), 0.5 if (w.has("pel") or mini) else 0.25, 0.11 if w.has("pel") else (0.07 if mini else 0.045))
 
-	# --- assis dans le buggy : on vise et on tire, il conduit ; sauter = descendre
+	# --- assis dans le buggy : on conduit avec les touches de déplacement, on vise et on tire ; sauter = descendre
 	if riding:
 		if not is_instance_valid(riding) or riding.dead:
 			riding = null
@@ -305,19 +318,15 @@ func _physics_process(dt: float) -> void:
 			seat_tilt = riding.tilt()
 			sprint = false
 			_set_height(h_crouch)
+			var c := _deplacement()
+			riding.conduire(-c.y, c.x)
 			if Input.is_action_just_pressed("jump"): riding.dismount()
 			return
 
 	# --- déplacement (stick gauche + ZQSD)
-	var mx := _dz(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), 0.1)
-	var my := _dz(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y), 0.1)
-	if Input.is_physical_key_pressed(KEY_D): mx += 1
-	if Input.is_physical_key_pressed(KEY_A): mx -= 1
-	if Input.is_physical_key_pressed(KEY_W): my -= 1
-	if Input.is_physical_key_pressed(KEY_S): my += 1
-	if auto_move != Vector2.ZERO:
-		mx = auto_move.x
-		my = -auto_move.y
+	var dep := _deplacement()
+	var mx := dep.x
+	var my := dep.y
 	var mag := Vector2(mx, my).length()
 	if mag > 1:
 		mx /= mag; my /= mag; mag = 1
@@ -559,7 +568,7 @@ func _process(dt: float) -> void:
 	if debug_cam != Vector3.ZERO:
 		cam.global_position = global_position + debug_cam
 		cam.look_at(global_position + Vector3(0, 1.3, 0), Vector3.UP)
-	fov = lerpf(fov, (16.0 if scoped else 48.0) if aiming else (82.0 if sprint and spd > 6 else 72.0), 0.15)
+	fov = lerpf(fov, (16.0 if scoped else 48.0) if aiming else (72.0 + 16.0 * clampf(absf(riding.spd) / Buggy.SPEED, 0.0, 1.0) if riding else 82.0 if sprint and spd > 6 else 72.0), 0.15)
 	cam.fov = fov
 
 # caméra de test (--cam=x,y,z) : regarde le perso depuis un point fixe relatif à lui

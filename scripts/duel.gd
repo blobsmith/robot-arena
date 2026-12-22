@@ -7,9 +7,9 @@ extends Node
 const NOUS := 1      # camp du joueur (vert)
 const EUX := 2       # camp adverse (rouge)
 const EQUIPES := {NOUS: ["soldat", "eclaireur", "tireur"], EUX: ["soldat", "eclaireur", "tireur", "commando"]}
-# modules de départ de chaque côté de la Base Arès (indices dans Mars.SPAWNS), à peu près à la même distance du centre
+# modules de départ de chaque côté de la carte (indices dans Mars.SPAWNS), à peu près à la même distance du centre
 const OUEST := [1, 5, 7, 9]
-const EST := [0, 4, 8, 10]
+const EST := [0, 6, 8, 10]
 
 var retour := 3.5    # secondes avant de réapparaître (joueur et robots)
 var main: Node3D

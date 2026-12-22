@@ -16,6 +16,7 @@ var fname := "?"
 var yaw := 0.0
 var face_lock := false      # le corps regarde face_yaw (grimpe) au lieu de la visée
 var face_yaw := 0.0
+var projete := Vector3.ZERO   # élan reçu d un rover qui l a heurté (robots)
 var seated := false        # assis (buggy) : jambes pliées vers l avant, seul le buste vise
 var seat_floor := 0.35     # assis : hauteur du coussin au-dessus du plancher (m)
 var seat_tilt := Basis()    # assis : inclinaison du véhicule (sans son cap), appliquée au corps autour du bassin

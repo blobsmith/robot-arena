@@ -186,6 +186,9 @@ func _contenu() -> void:
 		for zn: Array in Mars.ZONES:
 			var zp: Vector2 = to.call(Vector3(zn[1].x, 0, zn[1].y))
 			z.draw_arc(zp, float(zn[2]) * sc, 0, TAU, 64, Color(Ui.CLAIR, 0.22), 1.5, true)
+	# limite du signal
+	var l0: Vector2 = to.call(Vector3(-Mars.LIMITE, 0, -Mars.LIMITE))
+	z.draw_rect(Rect2(l0, Vector2.ONE * Mars.LIMITE * 2.0 * sc).grow(-1.5), Color(Ui.ROUGE, 0.75), false, 2.0)
 	# refuges chauds (chauffages, cratères) et alertes de météorite
 	if cold:
 		for rf in cold.refuges:

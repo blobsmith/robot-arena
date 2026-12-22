@@ -149,6 +149,7 @@ func _shell(mi: MeshInstance3D) -> void:
 func _make_bar() -> void:
 	bar = Node3D.new()
 	bar.top_level = true
+	bar.visible = false      # tant qu elle n est pas placée au-dessus du drone
 	add_child(bar)
 	var bg := MeshInstance3D.new()
 	var q := QuadMesh.new()

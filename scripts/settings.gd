@@ -73,7 +73,7 @@ func set_perso(i: int) -> void:
 	perso = clampi(i, 0, Perso.LIST.size() - 1)
 	var c := ConfigFile.new()
 	c.load(CFG)
-	c.set_value("jeu", "perso", perso)
+	c.set_value("jeu", "heros", Perso.LIST[perso].id)
 	c.save(CFG)
 
 # ---------------- graphismes (menu de départ ou menu pause, gardés sur chaque ordinateur)
@@ -128,7 +128,9 @@ func _ready() -> void:
 	quality = _auto_quality()
 	if c.load(CFG) == OK:
 		difficulty = int(c.get_value("jeu", "difficulte", 0))
-		perso = clampi(int(c.get_value("jeu", "perso", 0)), 0, Perso.LIST.size() - 1)
+		# avant, le réglage « perso » était un numéro dans une liste de 7 : les 3 derniers sont restés
+		perso = clampi(int(c.get_value("jeu", "perso", 0)) - 4, 0, Perso.LIST.size() - 1)
+		for i in Perso.LIST.size(): if Perso.LIST[i].id == c.get_value("jeu", "heros", ""): perso = i
 		quality = clampi(int(c.get_value("jeu", "graphismes", quality)), 0, 2)
 		mode = clampi(int(c.get_value("jeu", "mode", 0)), 0, 2)
 		but = int(c.get_value("jeu", "but", 20))

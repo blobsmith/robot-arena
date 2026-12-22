@@ -1,23 +1,38 @@
 class_name SpawnModule
 extends Node3D
-# Module de départ : petit bâtiment fermé où un combattant apparaît (début de partie et réapparition).
-# La porte coulissante s ouvre au bout de quelques secondes ; un dôme bleu protège les abords
-# pendant la sortie (voir SpawnDome). Repère local : la porte est du côté +Z, le sol intérieur à y = 0.
+# Sortie des robots : bâtiment où un combattant apparaît (début de partie et réapparition). Quatre sortes :
+# bras de l usine de robots (un sas entre le hall et le dehors ; le bâtiment est posé par Zones), capsule sur son berceau, silo (un plateau remonte le robot du fond de la fosse) et hangar à rampe.
+# Au bout de quelques secondes la porte descend dans le sol (ou le plateau arrive en haut) ; un dôme bleu protège
+# les abords pendant la sortie (voir SpawnDome). Repère local : la façade est du côté +Z, le sol à y = 0.
 
-const W := 3.0        # demi-largeur intérieure
-const H := 4.2        # hauteur intérieure
-const DOOR_W := 2.8
-const DOOR_H := 3.6
-const T := 0.3        # épaisseur des murs
+const GENRES := {
+	"usine": {"depart": Vector3(0, 0.35, -2.0), "sortie": 16.5, "rayon": 16.0,
+		"porte": [Vector3(0, 0.3, 5.0), Vector3(5.2, 3.9, 0.2), 4.1], "porte2": [Vector3(0, 0.3, -7.6), Vector3(5.2, 3.98, 0.2), 4.2],
+		"dome": [6.0, 13.0], "borne": Vector3(-1.9, 0.32, -3.7), "voyant": Vector3(0, 4.6, 5.76), "chaud": Rect2(-2.7, -9.5, 5.4, 15.5)},
+	"berceau": {"bat": "res://scripts/bat_berceau.gd", "depart": Vector3(0, 0.95, 1.0), "sortie": 10.5, "rayon": 9.5,
+		"porte": [Vector3(0, 0.9, 3.32), Vector3(3.9, 3.75, 0.16), 4.5], "dome": [1.5, 10.5],
+		"borne": Vector3(-1.6, 0.9, 0.1), "voyant": Vector3(0, 5.0, 4.12), "chaud": Rect2(-3, -2, 6, 5.5)},
+	"silo": {"bat": "res://scripts/bat_silo.gd", "depart": Vector3(0, 0.4, 0), "sortie": 15.5, "rayon": 13.0,
+		"dome": [3.0, 14.0], "borne": Vector3(0, 0.02, -2.7), "voyant": Vector3(0, 7.85, -4.55), "chaud": Rect2(-5, -5, 10, 11)},
+	"hangar": {"bat": "res://scripts/bat_hangar.gd", "depart": Vector3(0, 0.3, -2.5), "sortie": 15.8, "rayon": 15.0,
+		"porte": [Vector3(0, 0.26, 3.1), Vector3(6.38, 4.12, 0.18), 4.3], "dome": [4.0, 14.5],
+		"borne": Vector3(2.3, 0.28, -6.6), "voyant": Vector3(0, 4.66, 4.62), "chaud": Rect2(-3.2, -8, 6.4, 12)},
+}
 
-var door: SlideDoor
+var genre := "berceau"
+var G: Dictionary
+var bat: Node3D
+var door: SlideDoor            # null pour le silo
+var door2: SlideDoor           # usine : porte du côté du hall
 var door_lamp: StandardMaterial3D
 var door_light: OmniLight3D
 var dome: SpawnDome
 var open_t := -1.0     # compte à rebours avant ouverture
+var duree := 1.0       # sa valeur de départ
 var is_open := false
 var occupant: Fighter = null
 var camp := 0          # camp à qui il sert (mode élimination)
+var _fond := {}        # combattant tombé dans la fosse -> depuis combien de temps
 
 static var _mats := {}
 
@@ -34,91 +49,41 @@ static func _m(key: String, c: Color, rough := 0.6, metal := 0.0, emit := 0.0) -
 	_mats[key] = m
 	return m
 
-func _box(body: Node3D, size: Vector3, pos: Vector3, mat: Material, rot := Vector3.ZERO, col := true) -> void:
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	mi.mesh = b
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	body.add_child(mi)
-	if col:
-		var cs := CollisionShape3D.new()
-		var s := BoxShape3D.new()
-		s.size = size
-		cs.shape = s
-		cs.position = pos
-		cs.rotation = rot
-		body.add_child(cs)
-
-# ground : hauteur du sol (x, z monde) -> y
-func build(ground: Callable) -> void:
-	var white := _m("white", Color("e3ded3"), 0.5, 0.1)
-	var dark := _m("dark", Color("34373d"), 0.5, 0.6)
-	var orange := _m("orange", Color("e2692a"), 0.55)
-	var floor_m := _m("floor", Color("55585e"), 0.8, 0.3)
-	var lamp := _m("lamp", Color("bfe6ff"), 0.3, 0.0, 3.0)
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	add_child(body)
-	var o := W + T
-	# socle (descend sous le sol pour suivre le terrain)
-	_box(body, Vector3(o * 2 + 0.6, 3.0, o * 2 + 0.6), Vector3(0, -1.5, 0), dark)
-	_box(body, Vector3(W * 2, 0.04, W * 2), Vector3(0, 0.02, 0), floor_m, Vector3.ZERO, false)
-	# murs
-	_box(body, Vector3(o * 2, H, T), Vector3(0, H / 2, -W - T / 2), white)
-	_box(body, Vector3(T, H, o * 2), Vector3(-W - T / 2, H / 2, 0), white)
-	_box(body, Vector3(T, H, o * 2), Vector3(W + T / 2, H / 2, 0), white)
-	var side := (o * 2 - DOOR_W) / 2
-	for sx in [-1, 1]:
-		_box(body, Vector3(side, H, T), Vector3(sx * (DOOR_W / 2 + side / 2), H / 2, W + T / 2), white)
-	_box(body, Vector3(DOOR_W, H - DOOR_H, T), Vector3(0, DOOR_H + (H - DOOR_H) / 2, W + T / 2), white)
-	# toit + bandeau orange
-	_box(body, Vector3(o * 2 + 0.3, 0.35, o * 2 + 0.3), Vector3(0, H + 0.17, 0), dark)
-	for k in 4:
-		var a := k * PI / 2
-		_box(body, Vector3(o * 2 + 0.02, 0.35, 0.05), Vector3(sin(a), 0, cos(a)) * (o + 0.01) + Vector3(0, H - 0.6, 0), orange, Vector3(0, a, 0), false)
-	# cadre de porte
-	# (décalé de 3 cm vers l ouverture et un peu plus haut : aucune face au même endroit que le mur -> pas de scintillement)
-	var frame_m := _m("frame", Color("3a3d44"), 0.65, 0.25)
-	for sx in [-1, 1]:
-		_box(body, Vector3(0.18, DOOR_H + 0.03, 0.45), Vector3(sx * (DOOR_W / 2 + 0.06), DOOR_H / 2 + 0.015, W + T / 2), frame_m, Vector3.ZERO, false)
-	# plafonnier
-	_box(body, Vector3(2.0, 0.06, 0.4), Vector3(0, H - 0.04, 0), lamp, Vector3.ZERO, false)
-	var il := OmniLight3D.new()
-	il.light_color = Color("cfe8ff")
-	il.light_energy = 1.4
-	il.omni_range = 7.0
-	il.position = Vector3(0, H - 0.6, 0)
-	add_child(il)
-	# borne de recharge des boucliers dans le coin du fond
-	ShieldStation.place(self, Vector3(W - 0.55, 0.04, -W + 0.55))
-	# porte coulissante (glisse vers +X, devant le mur)
-	door = SlideDoor.make(self, Vector3(0, 0, W + T + 0.1), Vector3(DOOR_W, DOOR_H, 0.16), DOOR_W + 0.1, white, orange)
-	door.changed.connect(_set_lamp)
-	# voyant au-dessus de la porte : rouge fermé, vert ouvert
+func build() -> void:
+	G = GENRES[genre]
+	if G.has("bat"):
+		bat = load(G.bat).new()
+		add_child(bat)
+	ShieldStation.place((bat as BatSilo).plateforme if bat is BatSilo else self, G.borne)
+	for k: String in ["porte2", "porte"]:
+		if not G.has(k): continue
+		var p: Array = G[k]
+		door2 = door
+		door = SlideDoor.make(self, p[0], p[1], p[2], BaseLunaire._panneau("999b98", Vector2(1.9, 1.35), 0.3, 0.5),
+			BaseLunaire._panneau("e0a11e", Vector2(0.62, 1), 0.1, 0.55, 0.0, 1, "17181a", 0.9), false, Vector3.DOWN)
+	if door: door.changed.connect(_set_lamp)
+	# voyant au-dessus de la sortie : rouge fermé, vert ouvert
 	door_lamp = StandardMaterial3D.new()
 	door_lamp.emission_enabled = true
 	door_lamp.emission_energy_multiplier = 4.0
-	_box(body, Vector3(0.9, 0.16, 0.12), Vector3(0, DOOR_H + 0.25, W + T + 0.08), door_lamp, Vector3.ZERO, false)
+	var v := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(0.9, 0.16, 0.12)
+	v.mesh = b
+	v.material_override = door_lamp
+	v.position = G.voyant
+	add_child(v)
 	door_light = OmniLight3D.new()
-	door_light.omni_range = 4.0
+	door_light.omni_range = 4.5
 	door_light.light_energy = 1.2
-	door_light.position = Vector3(0, DOOR_H + 0.4, W + T + 0.6)
+	door_light.position = G.voyant + Vector3(0, -0.1, 0.6)
+	door_light.distance_fade_enabled = true
+	door_light.distance_fade_begin = 70.0
 	add_child(door_light)
 	_set_lamp(false)
-	# rampe jusqu au sol devant la porte
-	var out := global_transform * Vector3(0, 0, W + T + 3.0)
-	var drop := global_position.y - (ground.call(out.x, out.z) as float)
-	if drop > 0.15:
-		var L := sqrt(9.0 + drop * drop)
-		var ang := atan2(drop, 3.0)
-		_box(body, Vector3(DOOR_W + 0.4, 0.3, L), Vector3(0, -drop / 2 - 0.15, W + T + 1.5), floor_m, Vector3(ang, 0, 0))
-	BuildingSkin.dress("sas_de_depart", self)
-	# dôme
 	dome = SpawnDome.new()
-	dome.position = Vector3(0, 1.0, 0)
+	dome.R = G.dome[1]
+	dome.position = Vector3(0, 1.0, G.dome[0])
 	add_child(dome)
 
 func _set_lamp(open: bool) -> void:
@@ -132,14 +97,24 @@ func free_for_spawn() -> bool:
 
 # point de sortie, devant la rampe
 func exit_point() -> Vector3:
-	return global_transform * Vector3(0, 0, W + T + 5.5)
+	return global_transform * Vector3(0, 0, G.sortie)
 
-# place f dans le module, porte fermée, et allume le dôme
+# à l abri du froid ?
+func chaud(p: Vector3) -> bool:
+	var l := to_local(p)
+	return absf(l.y) < 6.5 and (G.chaud as Rect2).has_point(Vector2(l.x, l.z))
+
+# place f dans le bâtiment, porte fermée (ou plateau en bas), et allume le dôme
 func occupy(f: Fighter, wait: float) -> void:
 	occupant = f
 	_close()
 	open_t = wait
-	f.global_position = global_transform * Vector3(0, 0.3, -0.8)
+	duree = maxf(wait, 0.1)
+	var d: Vector3 = G.depart
+	if bat is BatSilo:
+		(bat as BatSilo).monte(0.0)
+		d.y = (bat as BatSilo).plateforme.position.y + 0.05
+	f.global_position = global_transform * d
 	f.velocity = Vector3.ZERO
 	var fw := global_basis.z
 	f.yaw = atan2(fw.x, fw.z)
@@ -153,17 +128,51 @@ func vider() -> void:
 	dome.strength = 0.0
 	dome.collision_layer = 0
 	dome.mesh.visible = false
+	if bat is BatSilo: (bat as BatSilo).monte(1.0)
 
 func _close() -> void:
 	is_open = false
-	door.locked = true
-	door.set_open(false, true)
+	_set_lamp(false)
+	for d: SlideDoor in [door, door2]:
+		if d == null: continue
+		d.locked = true
+		d.set_open(false, true)
 
-func _process(dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	if bat is BatSilo: _silo(dt)
+	if open_t < 0.0: return
+	open_t -= dt
+	if open_t >= 0.0: return
+	is_open = true
+	Sfx.at("beep", global_transform * (G.voyant as Vector3), -2.0, 1.0, 5.0)
+	for d: SlideDoor in [door, door2]:
+		if d == null: continue
+		d.locked = false
+		d.set_open(true)
+	if door == null: _set_lamp(true)
+
+# le plateau remonte pendant l attente ; et celui qui a sauté dans la fosse est ramené devant la rampe
+func _silo(dt: float) -> void:
+	var s := bat as BatSilo
 	if open_t >= 0.0:
-		open_t -= dt
-		if open_t < 0.0:
-			is_open = true
-			door.locked = false
-			Sfx.at("beep", door.use_point() + Vector3(0, 1, 0), -2.0, 1.0, 5.0)
-			door.set_open(true)
+		s.monte(smoothstep(0.0, 1.0, 1.0 - maxf(open_t - dt, 0.0) / duree))
+		if is_instance_valid(occupant) and not occupant is Distant:
+			var l := to_local(occupant.global_position)
+			if Vector2(l.x, l.z).length() < 5.0 and l.y < s.plateforme.position.y:
+				l.y = s.plateforme.position.y + 0.01
+				occupant.global_position = to_global(l)
+				occupant.velocity.y = maxf(occupant.velocity.y, 0.0)
+		return
+	if Engine.get_physics_frames() % 6: return
+	for n in get_tree().get_nodes_in_group("fighters"):
+		var f := n as Fighter
+		var l := to_local(f.global_position)
+		if f is Distant or not f.alive or l.y > -3.0 or Vector2(l.x, l.z).length() > 6.5:
+			_fond.erase(f)
+			continue
+		_fond[f] = float(_fond.get(f, 0.0)) + dt * 6.0
+		if _fond[f] > 0.8:
+			_fond.erase(f)
+			f.global_position = to_global(Vector3(0, 0.5, 9.0))
+			f.velocity = Vector3.ZERO
+			Sfx.at("beep", f.global_position, -4.0, 1.3, 5.0)
