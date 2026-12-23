@@ -4,8 +4,8 @@ class_name Perso
 # (Les robots ennemis ont leurs propres modèles, voir Bot.KINDS.)
 
 const LIST := [
-	{"id": "fleau", "gun": "mg", "n": "Fléau", "info": "Guerrier à pointes, acier noir et rouge", "model": "res://assets/persos/fleau/fleau.scn",
-		"height": 2.4, "h": 2.3, "hc": 1.65, "r": 0.6, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
+	{"id": "mastodonte", "gun": "mg", "n": "Mastodonte", "info": "Robot d'assaut lourd, acier gris et bandes rouges", "model": "res://assets/persos/mastodonte/mastodonte.scn",
+		"height": 2.7, "h": 2.6, "hc": 1.8, "r": 0.6, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 	{"id": "centurion", "gun": "mg", "n": "Centurion", "info": "Garde en céramique, lumières ambre", "model": "res://assets/persos/centurion/centurion.scn",
 		"height": 2.45, "h": 2.35, "hc": 1.65, "r": 0.6, "bulk": 1.0, "paint": [0.0, 0.0, 1.0], "own": true},
 	{"id": "titan", "gun": "mg", "n": "Titan", "info": "Blindage gris, visière rouge, lumières bleues", "model": "res://assets/persos/titan/titan.scn",
@@ -67,11 +67,14 @@ static func tune_own(model: Node3D, kind: String, p: Array) -> void:
 			if src == null: continue
 			var mt := src.duplicate() as StandardMaterial3D
 			var nm := src.resource_name.to_lower()
-			if kind in ["fleau", "centurion", "titan", "r07"]:   # textures complètes (couleur, relief, matière, lumières) ; la visière brille en orange
+			if kind in ["mastodonte", "fleau", "centurion", "titan", "r07"]:   # textures complètes (couleur, relief, matière, lumières) ; la visière brille en orange
 				mt.metallic = minf(mt.metallic, 0.7)
 				if kind == "titan":      # carte très métallique et couleur grise : à l ombre, son dos devenait noir
 					mt.metallic = 0.35
 					mt.albedo_color = Color(1.25, 1.25, 1.27)
+				if kind == "mastodonte":      # acier brossé : un peu plus clair et moins miroir, pour garder ses gris à l ombre
+					mt.metallic = 0.4
+					mt.albedo_color = Color(1.35, 1.34, 1.32)
 				if nm == "miroir":
 					mt.emission_enabled = true
 					mt.emission = Color("ff8a2a")
@@ -113,7 +116,7 @@ static func _blinde(mi: MeshInstance3D, i: int, s: StandardMaterial3D) -> void:
 	m.set_shader_parameter("teinte", s.albedo_color / gain)
 	m.set_shader_parameter("gain", gain)
 	if s.albedo_texture: m.set_shader_parameter("couleur", s.albedo_texture)
-	if s.albedo_texture and s.albedo_texture.resource_path.contains("/fleau/"): m.set_shader_parameter("poudre", 0.4)      # sur du noir, la poussière claire se voit trop
+	if s.albedo_texture and (s.albedo_texture.resource_path.contains("/fleau/") or s.albedo_texture.resource_path.contains("/mastodonte/")): m.set_shader_parameter("poudre", 0.4)      # sur du noir, la poussière claire se voit trop
 	if s.normal_enabled and s.normal_texture:
 		m.set_shader_parameter("relief", s.normal_texture)
 		m.set_shader_parameter("force", s.normal_scale)

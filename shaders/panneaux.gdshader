@@ -6,6 +6,7 @@ shader_type spatial;
 uniform int genre = 0;
 uniform vec3 teinte : source_color = vec3(0.6);
 uniform vec3 teinte2 : source_color = vec3(0.05);
+uniform float echelle = 1.0;              // engins géants (station orbitale) : tout le dessin est agrandi
 uniform float metal = 0.15;
 uniform float rugosite = 0.6;
 uniform vec2 taille = vec2(2.4, 1.6);    // taille d un panneau en mètres
@@ -24,7 +25,7 @@ varying float haut;
 varying float arete;
 
 void vertex() {
-	lp = VERTEX;
+	lp = VERTEX / echelle;
 	ln = NORMAL;
 	haut = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 	arete = COLOR.r * (1.0 - COLOR.g);

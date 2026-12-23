@@ -32,6 +32,16 @@ var h_crouch := H_CROUCH
 var radius := 0.4
 var bulk := 1.0                  # carrure : élargit le modèle (robots lourds)
 var hurt_t := 0.0                # touché récemment (bord rouge à l écran pour le joueur)
+var foulee := 1.0              # course : ouverture des jambes (1 = celle du clip)
+# en l air (voir _vol) et à la réception (voir _reception)
+var vol_t := 0.0               # temps passé en l air
+var vol_w := 0.0               # poids de la pose de vol
+var pousse_t := 9.0            # temps depuis la poussée des réacteurs (double saut)
+var chute := 0.0               # vitesse de chute la plus forte pendant ce vol
+var penche := Vector3.ZERO     # vitesse lissée : le corps penche du côté où il va
+var choc_t := 9.0              # temps depuis l atterrissage
+var choc := 0.0                # force de l atterrissage (0..1)
+var pas_t := 0.3               # course : durée d un pas (pour le bruit des pas)
 var anim_k := 1.0               # >1 : animations de marche/course plus lentes
 var hips_h := 1.0                # hauteur des hanches dans le monde (règle la vitesse des animations)
 var warm := true                 # près d une source de chaleur (nuit martienne)
@@ -100,6 +110,7 @@ func allied(f: Fighter) -> bool:
 
 # posé au sol (un combattant distant le sait par son PC)
 func au_sol() -> bool: return is_on_floor()
+func grimpe() -> bool: return false      # contre un mur, aux réacteurs
 
 func _aura_col() -> Color:
 	if has_box: return AURA_BOX
@@ -710,13 +721,26 @@ func animate(dt: float) -> void:
 	if spd > 0.3 and alive and au_sol():
 		ts = spd / maxf(nat.get(n, 1.0) * hips_h * anim_k, 0.3)
 		if (n.ends_with("run") or n.ends_with("walk") or n == "sprint" or n == "crouch_walk") and ar > 1.9: ts = -ts
+		# course : plutôt que d accélérer le clip, le robot allonge ses foulées (moins de pas, même vitesse) ;
+		# une petite part de l allongement vient du temps passé en l air
+		var ouvre := 1.0
+		if n.ends_with("run") or n == "sprint":
+			var long := clampf(absf(ts), 1.0, FOULEE)
+			ts /= long
+			ouvre = 1.0 + (long - 1.0) * 0.7
+		foulee = lerpf(foulee, ouvre, minf(1.0, dt * 8))
 		ts = signf(ts) * clampf(absf(ts), 0.25, 1.8)
+		pas_t = clampf(ap.get_animation(n).length / absf(ts) * 0.5, 0.2, 0.7) if ap.has_animation(n) else 0.3
+	else: foulee = lerpf(foulee, 1.0, minf(1.0, dt * 8))
 	tw = lerp_angle(tw, t, minf(1.0, dt * 10))
 	model.transform = Transform3D(Basis(Vector3.UP, face_yaw if face_lock else yaw + tw) * Basis.from_scale(_mscale), Vector3(0, _my, 0))
 	_play(n, ts)
 	ap.advance(dt)
+	_grandes_foulees()
 	_debout(dt)
 	_ecarte()
+	_vol(dt)
+	_reception(dt)
 	if seated and alive:
 		_sit_legs()
 		# le corps penche avec le buggy : rotation autour du bassin (qui reste sur le coussin)
@@ -752,7 +776,7 @@ func _upper_body(dt: float) -> void:
 	var profil := 0.35 * up_w
 	var aim_turn := -tw + profil
 	var right := Basis(Vector3.UP, aim_turn - profil) * Vector3(-1, 0, 0)
-	var bend := pitch * (0.8 if gunh else 0.3)
+	var bend := pitch * lerpf(0.3, 0.38, up_w)      # le bras fait le reste (voir _tenir_arme)
 	for b: int in [bones.Spine, bones.Spine1, bones.Spine2]:
 		if b < 0: continue
 		_rotate_bone(b, Quaternion(Vector3.UP, aim_turn / 3.0))
@@ -807,6 +831,98 @@ func _dos_droit(w: float) -> void:
 	for n: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
 		var b := sk.find_bone("mixamorig_" + n)
 		if b >= 0: sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(sk.get_bone_rest(b).basis.get_rotation_quaternion(), w))
+
+# ---------------- en l air : jambes ramassées puis tendues à la poussée, corps penché du côté où il va, jambes qui
+# traînent et battent doucement pendant qu il flotte, puis qui se préparent au sol
+const LISSE := 0.16
+func _vol(dt: float) -> void:
+	var haut := alive and not seated and not au_sol() and not grimpe()
+	pousse_t += dt
+	if haut:
+		vol_t += dt
+		chute = maxf(chute, -velocity.y)
+	else:
+		if vol_t > 0.35 and alive and not seated and au_sol():
+			choc_t = 0.0
+			choc = clampf((chute - 5.0) / 9.0, 0.25, 1.0)
+			_poussiere_pieds()
+		vol_t = 0.0
+		chute = 0.0
+		pousse_t = 9.0
+	var pousse := pousse_t < 8.0
+	var but := 0.0
+	if haut: but = 1.0 if pousse else smoothstep(0.2, 0.55, vol_t) * 0.75
+	vol_w = move_toward(vol_w, but, dt / (LISSE if haut else 0.12))
+	penche = penche.lerp(Vector3(velocity.x, 0, velocity.z) if haut else Vector3.ZERO, 1.0 - exp(-dt * 7.0))
+	if vol_w < 0.01 or not alive or seated: return
+	var w := smoothstep(0.0, 1.0, vol_w)
+	for n: String in ["LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot", "Hips"]: if bones.get(n, -1) < 0: return
+	# corps entier autour du bassin
+	var v := penche.length()
+	var ang := minf(v * 0.024, 0.40) * w
+	if pousse: ang *= 1.0 + 0.35 * exp(-pousse_t * 2.5)
+	var axe := Vector3.UP.cross(penche / v) if v > 0.3 else Vector3.RIGHT
+	var piv := to_local(sk.global_transform * sk.get_bone_global_pose(bones.Hips).origin)
+	model.transform = Transform3D(Basis(axe, ang), piv) * Transform3D(Basis(), -piv) * model.transform
+	var rep := model.global_basis.orthonormalized().inverse()
+	# le buste et la tête se redressent : il regarde toujours où il vise
+	var axs := (rep * axe).normalized()
+	var respire := sin(vol_t * 2.6) * 0.05 * w
+	for b: int in [bones.Spine, bones.Spine1, bones.Spine2]:
+		if b >= 0: _rotate_bone(b, Quaternion(axs, -ang * 0.2) * Quaternion(Vector3.UP, respire))
+	if bones.Head >= 0: _rotate_bone(bones.Head, Quaternion(axs, -ang * 0.35))
+	# jambes, en longueurs de jambe depuis la hanche : [vers le bas, vers l avant]
+	var vl := rep * penche
+	var ramasse := smoothstep(0.0, 0.07, pousse_t) * smoothstep(0.24, 0.12, pousse_t) if pousse else 0.0
+	var tendu := smoothstep(0.12, 0.26, pousse_t) * smoothstep(0.85, 0.40, pousse_t) if pousse else 0.0
+	var pret := smoothstep(2.5, 8.0, -velocity.y)      # il redescend : pieds devant, prêts à encaisser
+	for c: String in ["Left", "Right"]:
+		var sg := 1.0 if c == "Left" else -1.0
+		var a := _os(c + "UpLeg")
+		var L := a.distance_to(_os(c + "Leg")) + _os(c + "Leg").distance_to(_os(c + "Foot"))
+		var bat := sin(vol_t * 3.4 + (0.0 if sg > 0.0 else PI * 0.85))
+		var p := Vector2(0.80 + 0.07 * bat, (0.16 if sg < 0.0 else -0.24) + 0.13 * bat - clampf(vl.z, -10.0, 14.0) * 0.012)
+		p = p.lerp(Vector2(0.90, 0.10 + 0.05 * sg), pret)
+		p = p.lerp(Vector2(0.97, -0.20 - 0.08 * sg), tendu)
+		p = p.lerp(Vector2(0.56, 0.16 + 0.06 * sg), ramasse)
+		var x := sg * (0.10 + 0.04 * (1.0 - tendu)) - clampf(vl.x, -10.0, 10.0) * 0.010
+		_membre(bones[c + "UpLeg"], bones[c + "Leg"], bones[c + "Foot"], a + Vector3(x, -p.x, p.y) * L, Vector3(sg * 0.15, 0, 1), w)
+		# pointe du pied vers le bas, à plat avant de toucher
+		var pointe := lerpf(0.55 + 0.35 * tendu + 0.12 * bat, -0.05, pret * (1.0 - tendu))
+		_oriente(bones[c + "Foot"], Quaternion(Vector3.RIGHT, pointe) * sk.get_bone_global_rest(bones[c + "Foot"]).basis.get_rotation_quaternion(), w)
+
+# ---------------- réception : le bassin descend, les pieds restent au sol, puis il se relève
+const RECEPTION := 0.5
+func _reception(dt: float) -> void:
+	choc_t += dt
+	if choc_t > RECEPTION or not alive or seated or not au_sol(): return
+	var k := choc_t / RECEPTION
+	var bas := smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.30, 1.0, k)) * choc * (0.55 if spd > 3.0 else 1.0)
+	if bas < 0.01: return
+	for n: String in ["LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]: if bones.get(n, -1) < 0: return
+	var L := _os("LeftUpLeg").distance_to(_os("LeftLeg")) + _os("LeftLeg").distance_to(_os("LeftFoot"))
+	var d := L * 0.30 * bas
+	for c: String in ["Left", "Right"]:
+		var q := sk.get_bone_global_pose(bones[c + "Foot"]).basis.get_rotation_quaternion()
+		_membre(bones[c + "UpLeg"], bones[c + "Leg"], bones[c + "Foot"], _os(c + "Foot") + Vector3(0, d, 0), Vector3(0.15 if c == "Left" else -0.15, 0, 1), 1.0)
+		_oriente(bones[c + "Foot"], q, 1.0)
+	model.position.y -= d * _mscale.y
+	for b: int in [bones.Spine, bones.Spine1]:
+		if b >= 0: _rotate_bone(b, Quaternion(Vector3.RIGHT, 0.13 * bas))
+
+func _poussiere_pieds() -> void:
+	Fx.dust(global_position)
+	if choc > 0.45:
+		for i in 3: Fx.dust(global_position + Vector3(radius * 1.3, 0, 0).rotated(Vector3.UP, TAU * i / 3.0 + yaw))
+
+# grandes foulées : les jambes s ouvrent plus que dans le clip, autour de la hanche
+const FOULEE := 1.55      # allongement maximal des pas en course
+func _grandes_foulees() -> void:
+	if foulee < 1.01 or not alive or seated or not au_sol(): return
+	for c: String in ["Left", "Right"]:
+		if bones[c + "UpLeg"] < 0 or bones[c + "Foot"] < 0: return
+		var v := _os(c + "Foot") - _os(c + "UpLeg")
+		_rotate_bone(bones[c + "UpLeg"], Quaternion(Vector3(1, 0, 0), -(foulee - 1.0) * atan2(v.z, -v.y)))
 
 # en marche et en course : jambes un peu écartées pour que les gros pieds ne se croisent pas
 func _ecarte() -> void:
@@ -1060,6 +1176,11 @@ func _tenir_arme() -> void:
 			var large: float = carrure.get("bras", 0.0)
 			var m := _hand(c + "Arm") + (rt * sg * (0.26 + large) + Vector3.DOWN * (0.66 if seated else 0.91) + fw * (0.55 if seated else 0.12)) * la      # assis : main vers le genou
 			_membre(bones[c + "Arm"], bones[c + "ForeArm"], bones[c + "Hand"], inv_st * m, sq.inverse() * (rt * sg * 0.6 - fw), vide)
+	if vol_w > 0.01 and not seated:      # en l air, le bras libre s écarte et balance pour l équilibre
+		var bal := sin(vol_t * 2.9 + 0.6)
+		var haut := smoothstep(0.10, 0.30, pousse_t) * smoothstep(0.9, 0.45, pousse_t) if pousse_t < 8.0 else 0.0
+		var mg := _hand("LeftArm") + (-rt * (0.66 + float(carrure.get("bras", 0.0)) + 0.06 * bal) + Vector3.DOWN * (0.42 + 0.16 * bal + 0.25 * haut) - fw * (0.04 + 0.12 * bal + 0.30 * haut)) * la
+		_membre(bones.LeftArm, bones.LeftForeArm, bones.LeftHand, inv_st * mg, sq.inverse() * (-rt * 0.3 - fw + Vector3.DOWN * 0.4), smoothstep(0.0, 1.0, vol_w) * (1.0 - deux))
 	if geste > 0.0:      # la main libre, tendue devant, projette le bouclier
 		var ga := _hand("LeftArm")
 		var cp := cos(pitch)
@@ -1079,8 +1200,12 @@ func _tenir_arme() -> void:
 	if seated: bas = joue
 	var e := _reload_env()
 	var pl: Vector3 = bas.lerp(joue, maxf(up_w, e * 0.7))
-	var m := _hand("RightArm") + (rt * pl.x + Vector3.UP * pl.y + fw * pl.z) * la - fw * kick * 0.05 * ech
-	_membre(bones.RightArm, bones.RightForeArm, bones.RightHand, inv_st * m, sq.inverse() * (rt * 0.7 + Vector3.DOWN - fw * 0.5), tient_w)
+	# en joue, tout le bras monte et descend avec le regard : l arme reste dans son prolongement
+	var pp := pitch * up_w
+	var vf := fw * cos(pp) + Vector3.UP * sin(pp)
+	var vh := Vector3.UP * cos(pp) - fw * sin(pp)
+	var m := _hand("RightArm") + (rt * pl.x + vh * pl.y + vf * pl.z) * la - vf * kick * 0.05 * ech
+	_membre(bones.RightArm, bones.RightForeArm, bones.RightHand, inv_st * m, sq.inverse() * (rt * 0.7 - vh - vf * 0.5), tient_w)
 	var o := _hand("RightHand")
 	# direction au repos : devant, un peu vers la gauche et vers le bas ; en joue : du bout du canon vers le point visé
 	var repos := (fw - rt * 0.06 + Vector3.DOWN * 0.30).normalized()

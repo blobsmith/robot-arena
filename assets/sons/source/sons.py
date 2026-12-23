@@ -7,7 +7,7 @@ def j(x, p=.06): return x * R.uniform(1 - p, 1 + p)
 NIVEAU = dict(pistol=-10.5, smg=-11, ar=-8.5, mg=-9.5, pump=-6.5, sniper=-6.5, turret=-9, laser=-9, beam_charge=-8, beam_fire=-5, reload=-12.5,
     hit_metal=-12, hit_dirt=-12, hitmarker=-11, bounce=-13, shield_hit=-11, dome_hit=-11, dome_break=-8, death=-10, explosion=-5, meteor=-8,
     loin_leger=-14, loin_lourd=-11, loin_explosion=-8, step=-15, land=-10, jump=-12, build=-11, ecran=-9, ecran_fin=-13, choc=-7, reussite=-13, door=-9, alarm=-10,
-    clic=-13, valide=-9, refus=-10, signal=-10, battement=-10, prise=-8.5, soin=-10,
+    clic=-13, valide=-9, refus=-10, signal=-10, battement=-10, prise=-8.5, soin=-10, propulseur=-10, amarrage=-5,
     fire=-15, drone=-13, rover_sifflement=-13, rover_effort=-12, rover_roulement=-11, borne=-14, jet=-11, rocket=-7, wind=-12, lune=-12)
 BOUCLES = ('fire', 'drone', 'rover_sifflement', 'rover_effort', 'rover_roulement', 'borne', 'jet', 'rocket', 'wind', 'lune')
 def sortie(nom, x, mono=False):
@@ -292,6 +292,19 @@ def soin():                                    # réparation : les vérins se re
     return fini(echo(sat(o, 1.3), DEHORS, .22), gras=1.7, eq=(36, 43, 18, 2.6, .3))
 for nom, g in dict(valide=valide, refus=refus, signal=signal, battement=battement, soin=soin).items(): sortie(nom, g(), mono=nom != 'valide')
 for v in (1, 2, 3): sortie(f'prise_{v}', prise(), mono=True)
+# station : petits propulseurs de la navette (une bouffée de gaz, sourde, entendue à travers la coque) et verrouillage au quai
+def propulseur():
+    n = N(1.1); t = T(n); e = np.clip(t / .03, 0, 1) * np.where(t < .24, 1, np.exp(-(t - .24) / .11))
+    o = couches(n, [(45, 180, 1.2, 99), (180, 620, .9, 99), (620, 1700, .28, 99)], .4) * (e * (.8 + .2 * np.sin(2 * np.pi * 23 * t)))[:, None]
+    poser(o, coup(.6, 95, 42, .06, 88, .3) * .7, 0)
+    return fini(echo(sat(o, 1.3), SALLE, .3), gras=1.6, eq=(36, 42, 19, 2.4, .2))
+for v in (1, 2, 3): sortie(f'propulseur_{v}', propulseur(), mono=True)
+def amarrage():
+    n = N(5.0); o = np.zeros((n, 2))
+    for d, a, f in ((0, 1.0, 64), (.34, .8, 80), (1.15, 1.25, 52), (1.33, .7, 74)): poser(o, coup(2.6, 104, 30, .42, f, .7) * a, d); poser(o, st(metal(N(2.2), f * 1.6, 8, .5, 0, .6)) * .35 * a, d + .01)
+    m = N(.8); poser(o, couches(m, [(60, 300, .6, 9), (300, 1100, .22, 9)]) * np.hanning(m)[:, None], .5)
+    return fini(echo(sat(o, 1.5), VASTE, .4), gras=1.6, eq=(48, 36, 14, 1.8, .2))
+sortie('amarrage', amarrage())
 
 def sirene():
     n = N(2.4); t = T(n); o = np.zeros(n)

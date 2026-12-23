@@ -519,7 +519,7 @@ func _process(dt: float) -> void:
 
 # robots en montage, debout sur leur socle (modèles des persos, figés ; pas dessinés de loin)
 func _robots() -> void:
-	for e: Array in [[26.0, "titan"], [88.0, "centurion"], [-88.0, "fleau"], [-26.0, "titan"]]:
+	for e: Array in [[26.0, "titan"], [88.0, "centurion"], [-88.0, "fleau"], [-26.0, "mastodonte"]]:
 		var o: Node3D = load("res://assets/persos/%s/%s.scn" % [e[1], e[1]]).instantiate()
 		add_child(o)
 		var ap: AnimationPlayer = o.find_children("*", "AnimationPlayer", true, false)[0]

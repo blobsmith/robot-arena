@@ -84,6 +84,8 @@ func _ready() -> void:
 	add_child(jet_light)
 	jet_snd = Sfx.attach("jet", self, -80.0, 6.0)
 
+func grimpe() -> bool: return climb_t >= 0.0
+
 func _dz(v: float, d := 0.12) -> float:
 	var a := absf(v)
 	if a < d: return 0.0
@@ -380,7 +382,7 @@ func _physics_process(dt: float) -> void:
 		if hs > 1.0:
 			step_t -= dt
 			if step_t <= 0.0:
-				step_t = clampf(2.2 / hs, 0.22, 0.5)
+				step_t = pas_t if hs > 1.7 else 0.5
 				Sfx.at("step", global_position, -12.0, 1.0, 3.0)
 	air_t = 0.0 if is_on_floor() else air_t + dt
 	if global_position.y < -30: global_position = Vector3(0, 2, 0)
@@ -408,6 +410,7 @@ func _air_action(mx: float, my: float) -> void:
 		jet_fuel -= FUEL_BOOST
 		boost_t = BOOST_T
 		boost_dir = dir
+		pousse_t = 0.0
 		velocity.y = maxf(velocity.y, 0.0) * 0.4 + 7.5   # vraie impulsion vers le haut
 		Sfx.at("jump", global_position, -2.0, 0.8)
 
@@ -545,12 +548,14 @@ func _update_jets(dt: float) -> void:
 func _place_jets() -> void:
 	var feet := ["LeftToeBase", "RightToeBase"] if bones.get("LeftToeBase", -1) >= 0 else ["LeftFoot", "RightFoot"]
 	for i in jets.size():
-		jets[i].visible = jet_on
-		if not jet_on or bones.get(feet[i], -1) < 0: continue
+		# après la poussée, de petits coups de réacteur, un pied puis l autre, le tiennent en l air
+		var petit := not jet_on and alive and vol_w > 0.5 and pousse_t < 8.0 and fmod(vol_t + i * 0.42, 0.84) < 0.20
+		jets[i].visible = jet_on or petit
+		if not jets[i].visible or bones.get(feet[i], -1) < 0: continue
 		var a := _hand(feet[i])
 		var b := _hand(["LeftFoot", "RightFoot"][i])
 		jets[i].global_position = a.lerp(b, 0.5) + Vector3.DOWN * 0.05
-		jets[i].global_basis = Basis.IDENTITY.scaled(Vector3(1.0, randf_range(0.8, 1.15), 1.0))
+		jets[i].global_basis = Basis.IDENTITY.scaled(Vector3(1.0, randf_range(0.8, 1.15), 1.0) * (0.55 if petit else 1.0))
 	jet_light.global_position = global_position + Vector3.UP * 0.2
 
 # le rayon va vers ce qui est sous le viseur

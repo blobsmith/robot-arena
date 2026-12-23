@@ -5,7 +5,7 @@ extends Node3D
 #   2. on le saisit au pupitre du laboratoire (à l'ouest de la Mine de Fer) : la chambre froide s'ouvre, un plateau avance
 #   3. on prend la boîte (elle disparaît, la lumière du porteur devient bleue ; elle tombe si on est détruit) ; le code de lancement est écrit dessus
 #   4. à la console de la fusée (Pas de Tir) on saisit ce code : la soute s'ouvre
-#   5. on dépose la boîte : décollage (tour, allumage, vue large, montée, puis l espace)
+#   5. on dépose la boîte : décollage (tour, allumage, vue large, montée), puis arrivée à la station orbitale (Arrimage)
 
 const ROVER_T := Vector2(14, -129)     # écran de bord à côté du rover
 
@@ -59,6 +59,12 @@ func _ready() -> void:
 	_build_launch_console()
 	_build_labo()
 	_build_rover_screen()
+	if Mars.lune():      # la station, haut dans le ciel : on la voit depuis toute la carte
+		station_ciel = StationOrbitale.new()
+		station_ciel.leger = true
+		station_ciel.batir()
+		add_child(station_ciel)
+		station_ciel.placer_ciel()
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
@@ -179,6 +185,11 @@ func _retract_legs() -> void:
 	for mi in legs:
 		var course := LEG_COURSE if mi.name.ends_with("B") else LEG_COURSE * 0.45
 		create_tween().tween_property(mi, "position", (mi.get_meta("axe") as Vector3) * course, LEG_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _extend_legs() -> void:
+	_legs_in = false
+	Sfx.at("door", rocket.global_position, 6.0, 0.6, 60.0)
+	for mi in legs: create_tween().tween_property(mi, "position", Vector3.ZERO, LEG_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 # console de lancement + soute sur la dalle
 func _build_launch_console() -> void:
@@ -660,11 +671,16 @@ var _trail := 0.0
 var _flames: Array[ShaderMaterial] = []
 var _sun_dir := Vector3(0.84, 0.41, 0.36)
 var _flakes: CPUParticles3D
+var arrimage: Arrimage
+var station_ciel: StationOrbitale
 
 func start_launch() -> void:
 	if cin_t >= 0.0: return
 	# images de l espace chargées d avance, pour ne pas saccader en sortant de l atmosphère
-	for f: String in ["lune_couleur", "lune_relief", "terre_couleur"]: _cache.append(load("res://assets/espace/" + f + ".webp"))
+	for f: String in ["lune_couleur", "lune_relief"]: _cache.append(load("res://assets/espace/" + f + ".webp"))
+	arrimage = Arrimage.new()
+	add_child(arrimage)
+	arrimage.preparer()
 	cin_t = 0.0
 	player.frozen = true
 	keypad.visible = false
@@ -807,7 +823,7 @@ func _cinematic(dt: float) -> void:
 	cin_t += dt
 	var t := cin_t
 	if t >= 3.0 and not _ignited: _ignite()
-	if t >= LEG_AT and not _legs_in: _retract_legs()
+	if t >= LEG_AT and not _legs_in and not _space: _retract_legs()
 	# montée : lente au début, puis de plus en plus franche
 	var h0 := rocket_h
 	if t >= 5.0:
@@ -824,9 +840,13 @@ func _cinematic(dt: float) -> void:
 		if _ignited: _smoke(dt, h0)
 	_ov.queue_redraw()
 	if apres.is_valid():
-		if t >= END_AT + 2.8 or (t > 6.0 and Input.is_action_just_pressed("jump")):
+		if t >= END_AT + 2.8 or (t > 6.0 and t < END_AT and Input.is_action_just_pressed("jump")):
 			set_process(false)
 			apres.call()
+		return
+	if t > 6.0 and t < END_AT - 1.2 and Input.is_action_just_pressed("jump"):      # passer la cinématique
+		if not _space: _go_space()
+		cin_t = END_AT - 1.2
 		return
 	if t >= END_AT + 2.5 and Input.is_action_just_pressed("jump"):
 		get_tree().reload_current_scene()
@@ -864,10 +884,11 @@ func _above(p: Vector3, d: float) -> Vector3:
 	return Vector3(p.x, maxf(p.y, mars.ground_y(p.x, p.z) + d), p.z)
 
 const SPACE_AT := 17.5
-const END_AT := 23.5
+const END_AT := 55.8
+const LEG_OUT := 42.0        # les pieds ressortent pour se poser sur le quai
 const SPACE_O := Vector3(0, 20000, 0)   # centre de la planète, loin au-dessus de la carte
 const PLANET_R := 3000.0
-const EARTH_DIR := Vector3(-0.30, -0.10, -0.95)
+const LUNE_DIR := Vector3(-0.30, -0.10, -0.95)     # Phobos, dans la version martienne
 var _space := false
 var planet: Node3D
 var _nav: Array = []
@@ -895,6 +916,21 @@ func _ball(r: float, m: Material, p: Vector3, seg := 160) -> MeshInstance3D:
 
 func _go_space() -> void:
 	_space = true
+	if station_ciel: station_ciel.visible = false
+	# une seule étoile : le Soleil, bas derrière la station
+	_sun_dir = Arrimage.SOLEIL.normalized()
+	var sun := get_tree().get_first_node_in_group("soleil") as DirectionalLight3D
+	if sun:
+		sun.look_at_from_position(_sun_dir, Vector3.ZERO, Vector3.UP)
+		sun.light_energy = 3.2
+		sun.light_color = Color("fff6ea")
+		sun.directional_shadow_max_distance = 1300.0
+	arrimage.position = SPACE_O + Vector3.UP * (PLANET_R + 330.0)
+	arrimage.entrer(rocket)
+	# la carte, vingt kilomètres plus bas, ne se voit plus : on ne la dessine plus
+	for n in get_parent().get_children():
+		if n is Node3D and n != self and not (sun and (n == sun or n.is_ancestor_of(sun))): (n as Node3D).visible = false
+	mars.visible = false
 	smoke.visible = false
 	var pm := _space_mat("planet")
 	pm.set_shader_parameter("grey", 1.0 if Mars.lune() else 0.0)
@@ -905,17 +941,12 @@ func _go_space() -> void:
 	pm.set_shader_parameter("bruit", BuildingSkin._noise)
 	planet = _ball(PLANET_R, pm, SPACE_O, 256)
 	planet.rotation = Vector3(1.0, 0.4, 0.35)     # on survole l équateur, pas la calotte
-	if Mars.lune():
-		var em := _space_mat("earth")
-		em.set_shader_parameter("couleur", load("res://assets/espace/terre_couleur.webp"))
-		var e := _ball(1150.0, em, SPACE_O + Vector3.UP * (PLANET_R + 600.0) + EARTH_DIR.normalized() * 15000.0, 96)
-		e.rotation = Vector3(0.35, 1.9, 0.2)
-	else:
+	if not Mars.lune():
 		_ball(PLANET_R * 1.015, _space_mat("atmo"), SPACE_O, 160)
 		var mm := _space_mat("planet")          # Phobos
 		for k: String in ["couleur", "relief", "roche", "roche_relief", "bruit"]: mm.set_shader_parameter(k, pm.get_shader_parameter(k))
 		mm.set_shader_parameter("grey", 1.0)
-		_ball(170.0, mm, SPACE_O + Vector3.UP * (PLANET_R + 700.0) + EARTH_DIR.normalized() * 7000.0, 64).scale = Vector3(1.25, 0.9, 1.0)
+		_ball(170.0, mm, SPACE_O + Vector3.UP * (PLANET_R + 700.0) + LUNE_DIR.normalized() * 7000.0, 64).scale = Vector3(1.25, 0.9, 1.0)
 	cam.far = 40000.0
 	cam.near = 1.0
 	if _env:
@@ -929,7 +960,7 @@ func _go_space() -> void:
 		_env.sky = sky
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		_env.ambient_light_color = Color(0.55, 0.6, 0.72)
-		_env.ambient_light_energy = 0.16
+		_env.ambient_light_energy = 0.36
 	# lumière de la planète éclairée, par en dessous
 	var bounce := DirectionalLight3D.new()
 	bounce.light_color = Color("cfd2d8") if Mars.lune() else Color("e09a68")
@@ -969,21 +1000,21 @@ func _go_space() -> void:
 		_nav.append(mi)
 
 func _space_shot(t: float, dt: float) -> void:
-	if r_snd:   # dans l espace : réacteurs feutrés, puis silence avec le fondu au noir
-		var fin := clampf((t - END_AT + 1.2) / 2.5, 0.0, 1.0)
+	if r_snd:   # dans l espace : réacteurs feutrés, puis silence quand ils s arrêtent
+		var fin := smoothstep(Arrimage.COUPE - 0.4, Arrimage.COUPE + 1.4, t)
 		r_snd.max_db = move_toward(r_snd.max_db, -8.0, dt * 12.0)
 		r_snd.volume_db = lerpf(8.0, -90.0, fin)
-	var u := t - SPACE_AT
-	var side := Vector3(0.45, 0, 0.89).normalized()
-	var droite := Vector3.UP.cross(side).normalized()
 	planet.rotate_x(dt * 0.004)
-	# la navette passe devant l horizon, la Terre derrière elle
-	rocket.position = SPACE_O + Vector3.UP * (PLANET_R + 210.0 + u * 26.0)
-	rocket.basis = Basis(side, -0.42 + u * 0.02) * Basis(Vector3.UP, 0.5 + u * 0.05)
-	var mid := rocket.to_global(Vector3(0, 42, 0))
-	cam.fov = 56.0
-	cam.global_position = mid + side * (185.0 - u * 6.0) + Vector3.UP * (30.0 - u * 3.0) + droite * (u * 4.0)
-	cam.look_at(mid + Vector3.DOWN * 22.0 + droite * 14.0, Vector3.UP)
+	# les réacteurs s éteignent, la navette continue sur sa lancée puis aux petits propulseurs
+	var feu := 1.0 - smoothstep(Arrimage.COUPE, Arrimage.COUPE + 0.9, t)
+	flame.visible = feu > 0.01
+	flame_l.light_energy = 9.0 * feu
+	for i in _flames.size(): _flames[i].set_shader_parameter("force", (0.75 if i % 2 == 0 else 1.0) * feu)
+	_flakes.emitting = t < Arrimage.REVELE - 1.0
+	_flakes.visible = t < Arrimage.REVELE
+	if t >= LEG_OUT and _legs_in: _extend_legs()
+	arrimage.image(t, dt)
+	arrimage.camera(cam, t)
 	for i in 3: (_nav[i] as Node3D).visible = fmod(t + i * 0.33, 1.3) < 0.22
 
 func _set_fog(k: float) -> void:
@@ -1017,7 +1048,7 @@ class _Overlay extends Control:
 		var fade := 0.0
 		fade = maxf(fade, clampf((t - END_AT + 1.2) / 2.0, 0.0, 1.0))
 		if fade > 0.0: draw_rect(Rect2(Vector2.ZERO, S), Color(0, 0, 0, clampf(fade, 0.0, 1.0)))
-		if eg.apres.is_valid() and t > 6.0 and t < END_AT: Ui.aides(self, Vector2(S.x - 40, S.y - bar * 0.5), [["jump", "passer"]], 20, 1.0, 1)
+		if t > 6.0 and t < END_AT - 1.2: Ui.aides(self, Vector2(S.x - 40, S.y - bar * 0.5), [["jump", "passer"]], 20, 1.0, 1)
 		if t > END_AT:
 			var a := clampf((t - END_AT) / 1.0, 0.0, 1.0)
 			var y := S.y * 0.46
@@ -1025,5 +1056,5 @@ class _Overlay extends Control:
 			var l := 330.0 * smoothstep(0.0, 1.0, (t - END_AT) / 1.2)
 			draw_line(Vector2(S.x / 2 - l, y + 30), Vector2(S.x / 2 + l, y + 30), Color(Ui.ORANGE, a), 4.0)
 			if eg.apres.is_valid(): return
-			Ui.txt(self, Vector2(S.x / 2, y + 74), "La fusée a quitté " + ("la Lune" if Mars.lune() else "Mars") + " avec la boîte à bord", 26, Color(Ui.CLAIR, 0.8 * a), 0)
+			Ui.txt(self, Vector2(S.x / 2, y + 74), "La navette a rejoint la station avec la boîte à bord", 26, Color(Ui.CLAIR, 0.8 * a), 0)
 			if t > END_AT + 2.5: Ui.aides(self, Vector2(S.x / 2, y + 150), [["jump", "rejouer"]], 22, 1.0, 0)

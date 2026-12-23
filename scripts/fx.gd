@@ -389,7 +389,14 @@ func _emitter(mat: StandardMaterial3D, size: float, amount: int, life: float) ->
 	p.lifetime = life
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # pas d ombres de particules (disques noirs)
+	# à la toute première image, les particules pas encore calculées seraient dessinées en noir : invisibles jusque-là
+	p.transparency = 1.0
+	p.tree_entered.connect(_montre.bind(p), CONNECT_ONE_SHOT)
 	return p
+
+func _montre(p: CPUParticles3D) -> void:
+	for i in 4: await get_tree().process_frame
+	if is_instance_valid(p): p.transparency = 0.0
 
 # flammes + fumée qui suivent leur nœud parent (à éteindre avec extinguish)
 func flames(size := 1.0) -> Node3D:

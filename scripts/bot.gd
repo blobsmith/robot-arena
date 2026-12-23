@@ -3,13 +3,14 @@ extends Fighter
 # Robots ennemis (IA portée de la version JavaScript : updateBot, botPick, botReact).
 # Ils repèrent la cible visible la plus proche, tournent vers elle à vitesse limitée, tirent en rafales,
 # se décalent de côté et sautent quand ils sont bloqués.
-# 6 types (même squelette Mixamo) : taille, carrure, peinture, armes, vie, tactique et CAPACITÉ différentes :
+# 7 types (même squelette Mixamo) : taille, carrure, peinture, armes, vie, tactique et CAPACITÉ différentes :
 #   Éclaireur : sprints éclair et grands bonds, fonce au contact — ne construit pas
 #   Soldat    : le seul bâtisseur, pose murs et sols quand on le touche
 #   Tireur    : s accroupit et s immobilise pour viser (très précis), puis change de position — ne construit pas
 #   Colosse   : très résistant, ne saute pas, longues rafales
 #   Commando  : robot militaire, lance des grenades en cloche (même derrière un mur) — ne construit pas
 #   R07       : armure lourde, avance au contact avec son fusil à pompe
+#   Fléau     : guerrier à pointes, rapide et agressif, arrose à la mitrailleuse en avançant
 
 const KINDS := {
 	"eclaireur": {"n": "Éclaireur", "height": 1.9, "h": 1.8, "hc": 1.3, "r": 0.4, "bulk": 0.9,
@@ -34,6 +35,10 @@ const KINDS := {
 		"hp": 130, "sh": 50, "speed": 7.0, "near": 4.0, "far": 14.0, "err": 0.05, "ecran": 0.3, "jump": 0.2,
 		"guns": [["pump", 2], ["ar", 1]], "paint": [0.0, 0.0, 1.0],
 		"model": "res://assets/persos/r07/r07.scn"},
+	"fleau": {"n": "Fléau", "height": 2.4, "h": 2.3, "hc": 1.65, "r": 0.6, "bulk": 1.0,
+		"hp": 120, "sh": 50, "speed": 8.2, "near": 3.5, "far": 13.0, "err": 0.05, "ecran": 0.3, "jump": 0.35,
+		"guns": [["mg", 1], ["pump", 1]], "paint": [0.0, 0.0, 1.0],
+		"model": "res://assets/persos/fleau/fleau.scn"},
 }
 const TURN := 5.0         # vitesse de rotation (difficulté « Normal » en JS)
 const REACT := 0.75

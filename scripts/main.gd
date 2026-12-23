@@ -86,7 +86,7 @@ func _ready() -> void:
 		d.died.connect(func(by): ui.add_feed((by.fname + " a détruit " if by else "") + d.fname))
 	# robots ennemis : 4 types, réapparaissent loin du joueur après leur destruction (en attendant le vrai battle royale)
 	if mars and not args.has("nobots"):
-		var kinds := ["eclaireur", "soldat", "tireur", "colosse", "commando", "r07", "eclaireur", "tireur"]      # les équipes de Duel piochent dedans
+		var kinds := ["eclaireur", "soldat", "tireur", "colosse", "commando", "r07", "fleau", "tireur"]      # les équipes de Duel piochent dedans
 		if args.has("kinds"): kinds = Array(args["kinds"].split(","))   # test : --kinds=commando
 		for i in int(args.get("bots", "8")):
 			var b := Bot.new()
@@ -144,7 +144,7 @@ func _ready() -> void:
 		add_child(cold)
 	# --lineup : les 6 types alignés devant le joueur, immobiles (test visuel)
 	if args.has("lineup"):
-		var ks := ["eclaireur", "soldat", "tireur", "colosse", "commando", "r07"]
+		var ks := ["eclaireur", "soldat", "tireur", "colosse", "commando", "r07", "fleau"]
 		for i in ks.size():
 			var b := Bot.new()
 			b.kind = ks[i]

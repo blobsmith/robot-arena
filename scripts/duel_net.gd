@@ -5,7 +5,7 @@ extends Duel
 # Chacun se voit dans le camp vert : chez un client du camp d en face, les deux camps sont échangés (voir _camp).
 # Celui qui tire décide s il a touché (il vise ce qu il voit) ; l hôte calcule et applique les dégâts.
 
-const ROBOTS := {NOUS: ["soldat", "eclaireur", "tireur", "commando"], EUX: ["r07", "eclaireur", "tireur", "commando"]}
+const ROBOTS := {NOUS: ["soldat", "eclaireur", "tireur", "commando"], EUX: ["r07", "fleau", "tireur", "commando"]}
 const ARMES := ["pistol", "smg", "ar", "mg", "pump", "sniper", "rpg", "laser", "minigun"]
 
 var par_nid := {}           # numéro du combattant -> combattant

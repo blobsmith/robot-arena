@@ -137,6 +137,7 @@ func _suit(dt: float) -> void:
 	sol = f & AU_SOL != 0
 	air_t = 0.0 if sol else air_t + dt
 	aiming = f & VISE != 0
+	if f & JETS != 0 and not jets_on and not sol: pousse_t = 0.0
 	jets_on = f & JETS != 0
 	face_lock = f & CORPS != 0
 	if face_lock: face_yaw = b[7]
