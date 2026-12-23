@@ -745,7 +745,12 @@ func start_launch() -> void:
 	flame_l.position.y = 1.0
 	rocket.add_child(flame_l)
 	for z in get_tree().get_nodes_in_group("tour"): (z as LaunchTower).open_arms(2.4)
-	Sfx.ui("reussite", 0.0, 0.8 if titre == "Défaite" else 1.0)
+	# musique composée sur les temps de la cinématique (assets/sons/source/cinematique.py)
+	_musique = AudioStreamPlayer.new()
+	_musique.stream = Sfx.lib["musique_fin"][0]
+	_musique.bus = "Interface"
+	add_child(_musique)
+	_musique.play()
 
 # tube ouvert de rayon 1, de y = 0 à y = -1 : le shader lui donne sa forme
 static func _jet_mesh() -> ArrayMesh:
@@ -842,11 +847,13 @@ func _cinematic(dt: float) -> void:
 	if apres.is_valid():
 		if t >= END_AT + 2.8 or (t > 6.0 and t < END_AT and Input.is_action_just_pressed("jump")):
 			set_process(false)
+			create_tween().tween_property(_musique, "volume_db", -60.0, 1.5)
 			apres.call()
 		return
 	if t > 6.0 and t < END_AT - 1.2 and Input.is_action_just_pressed("jump"):      # passer la cinématique
 		if not _space: _go_space()
 		cin_t = END_AT - 1.2
+		_musique.play(cin_t)
 		return
 	if t >= END_AT + 2.5 and Input.is_action_just_pressed("jump"):
 		get_tree().reload_current_scene()
@@ -864,8 +871,8 @@ func _camera(t: float) -> void:
 		_set_fog(1.0)
 	elif t < 5.2:
 		# 2. les réacteurs s allument, la fumée arrive sur nous
-		cam.fov = 50.0
-		cam.global_position = b + Vector3(-9.0, 5.0, 56.0 + (t - 3.0) * 4.0) + shake * 0.6
+		cam.fov = 66.0      # pas plus loin que 43 m : derrière, il y a le mur d un bâtiment
+		cam.global_position = b + Vector3(-9.0, 5.0, 38.0 + (t - 3.0) * 2.2) + shake * 0.6
 		cam.look_at(b + Vector3(1, 12, 0) + shake * 0.3, Vector3.UP)
 	elif t < 11.5:
 		# 3. vue large : le nuage avale le pas de tir, la navette en sort
@@ -884,13 +891,14 @@ func _above(p: Vector3, d: float) -> Vector3:
 	return Vector3(p.x, maxf(p.y, mars.ground_y(p.x, p.z) + d), p.z)
 
 const SPACE_AT := 17.5
-const END_AT := 55.8
-const LEG_OUT := 42.0        # les pieds ressortent pour se poser sur le quai
+const END_AT := 62.6
+const LEG_OUT := 48.8        # les pieds ressortent pour se poser sur le quai
 const SPACE_O := Vector3(0, 20000, 0)   # centre de la planète, loin au-dessus de la carte
 const PLANET_R := 3000.0
 const LUNE_DIR := Vector3(-0.30, -0.10, -0.95)     # Phobos, dans la version martienne
 var _space := false
 var planet: Node3D
+var _musique: AudioStreamPlayer
 var _nav: Array = []
 var _cache: Array = []
 

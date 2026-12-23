@@ -5,9 +5,9 @@ extends Node3D
 # et pour s arrêter il sort à gauche. Le reste du temps elle glisse, sans aucun jet.
 
 const REVELE := 23.0        # premier plan sur la station
-const DEVANT := 31.6        # à la verticale, devant le quai
-const DESSUS := 40.2        # au-dessus du quai
-const CONTACT := 48.2       # posée, les pinces se referment
+const DEVANT := 34.2        # à la verticale, devant le quai
+const DESSUS := 45.2        # au-dessus du quai
+const CONTACT := 55.0       # posée, les pinces se referment
 const CENTRE := Vector3(0, 45, 0)      # centre de gravité de la navette
 const COUPE := 21.6         # arrêt des réacteurs
 const SOLEIL := Vector3(0.85, 0.30, 0.30)
@@ -18,6 +18,7 @@ var _fil: Thread
 var _jets: Array[Dictionary] = []
 var _son := 0.0
 var _touche := false
+var _souffle: AudioStreamPlayer3D      # le gaz qui sort, tant qu un jet est allumé
 var _pinces := 1.0
 
 func preparer() -> void:      # pendant le décollage, dans un fil à part
@@ -41,6 +42,14 @@ func entrer(n: Node3D) -> void:
 	navette = n
 	_attendre()
 	add_child(station)
+	_souffle = AudioStreamPlayer3D.new()
+	_souffle.stream = Sfx.lib["jet_gaz"][0]
+	_souffle.bus = "Sons"
+	_souffle.unit_size = 500.0      # entendu à travers la coque : la distance ne l étouffe pas
+	_souffle.attenuation_filter_db = 0.0
+	_souffle.volume_db = -80.0
+	_souffle.autoplay = true
+	navette.add_child(_souffle)
 	# seize tuyères : quatre faces en haut, quatre en bas, plus celles qui poussent dans l axe
 	for e: Array in [[78.0, 6.6, 6.0], [25.0, 19.5, 13.0]]:
 		for s: float in [-1.0, 1.0]:
@@ -82,12 +91,28 @@ func _tuyere(p: Vector3, d: Vector3) -> void:
 	_jets.append({"p": p, "d": d, "m": m, "c": c, "f": 0.0, "mi": mi})
 
 # ------------------------------------------------------------ trajectoire
-static func _palier(a: float, b: float, t: float, k := 0.22) -> float:      # accélère, file, freine : 0 -> 1
+# une masse énorme : la poussée s installe peu à peu, la navette file longtemps sur sa lancée, puis s arrête aussi doucement
+static func _palier(a: float, b: float, t: float, k := 0.22) -> float:      # 0 -> 1
 	var u := clampf((t - a) / (b - a), 0.0, 1.0)
 	var v := 1.0 / (1.0 - k)
-	if u < k: return v * u * u / (2.0 * k)
-	if u > 1.0 - k: return 1.0 - v * (1.0 - u) * (1.0 - u) / (2.0 * k)
+	if u < k: return v * k * _elan(u / k)
+	if u > 1.0 - k: return 1.0 - v * k * _elan((1.0 - u) / k)
 	return v * (u - k / 2.0)
+
+static func _elan(s: float) -> float: return s * s * s - s * s * s * s / 2.0      # distance parcourue pendant la mise en vitesse
+
+# chaque poussée fait pencher la coque, qui se balance lentement avant de se calmer : [instant, axe, angle]
+const BALANCE := [[29.9, Vector3.BACK, 0.022], [33.6, Vector3.BACK, -0.026], [38.4, Vector3.BACK, 0.020], [37.0, Vector3.RIGHT, 0.020], [44.0, Vector3.RIGHT, -0.026], [CONTACT, Vector3.BACK, 0.007]]
+static func _balance(t: float) -> Basis:
+	var b := Basis.IDENTITY
+	for e: Array in BALANCE:
+		var s: float = t - e[0]
+		if s <= 0.0 or s > 14.0: continue
+		var a: float = e[2] * (1.0 - exp(-s * 1.4)) * exp(-s / 2.8) * sin(s * 1.15) * 1.6
+		if e[0] < CONTACT: a *= 1.0 - smoothstep(CONTACT - 4.5, CONTACT - 1.0, t)      # bien droite pour se poser
+		else: a *= 1.6
+		b = Basis(e[1], a) * b
+	return b
 
 func pose(t: float) -> Transform3D:      # dans le repère de la station
 	var q := StationOrbitale.QUAI
@@ -99,14 +124,16 @@ func pose(t: float) -> Transform3D:      # dans le repère de la station
 	# un seul mouvement à la fois, chacun lancé par une poussée et arrêté par la poussée inverse ; entre les deux, elle glisse
 	var haut := q + Vector3(0, 66, 0)
 	var p := haut + Vector3(-34, 0, 92)
-	const V := 37.0                               # elle arrive de la gauche, moteurs coupés
-	if t < 28.6: p.x -= V * (28.6 - t) + V * 1.5
-	elif t < DEVANT: p.x -= V / 6.0 * (DEVANT - t) * (DEVANT - t)      # freinage
-	p.x += 34.0 * _palier(DEVANT + 0.5, DEVANT + 4.0, t, 0.24)         # vers la droite
-	p.z -= 92.0 * _palier(DEVANT + 4.3, DESSUS - 0.2, t, 0.2)          # vers la tour
-	p.y -= 66.0 * _palier(DESSUS, CONTACT, t, 0.14)                    # descente
-	var couche := 1.0 - _palier(24.2, 28.2, t, 0.22)
+	const V := 30.0                               # elle arrive de la gauche, moteurs coupés
+	const FREIN := 4.3
+	if t < DEVANT: p.x -= V * maxf(DEVANT - FREIN - t, 0.0) + V * FREIN * _elan(minf((DEVANT - t) / FREIN, 1.0))      # freinage
+	p.x += 34.0 * _palier(DEVANT - 0.4, DEVANT + 5.4, t, 0.22)         # vers la droite
+	p.z -= 92.0 * _palier(DEVANT + 2.4, DESSUS + 0.2, t, 0.18)         # vers la tour
+	p.y -= 66.0 * _palier(DESSUS, CONTACT, t, 0.22)                    # descente
+	if t > CONTACT: p.y -= 0.55 * exp(-(t - CONTACT) * 1.7) * sin((t - CONTACT) * 4.0)      # les amortisseurs encaissent
+	var couche := 1.0 - _palier(24.2, 30.0, t, 0.25)
 	var bs := Basis(Vector3.UP.cross(Vector3.RIGHT), couche * 1.38)    # nez vers la station, puis vers le haut
+	bs = _balance(t) * bs
 	return Transform3D(bs, p + bs * -CENTRE + CENTRE)
 
 func _rotation(a: Basis, b: Basis) -> Vector3:
@@ -125,28 +152,39 @@ func image(t: float, dt: float) -> void:
 	var rl := o.basis.inverse() * rot
 	# la poussée du moment : dans l axe principal du mouvement, sinon la rotation (par le nez seulement)
 	var sens := Vector3.ZERO
-	if t > REVELE + 0.3 and t < CONTACT and acc.length() > 2.0:
+	if t > REVELE + 0.3 and t < CONTACT - 0.25 and acc.length() > 1.6:
 		var k := al.abs().max_axis_index()
 		sens[k] = signf(al[k])
+	var pousse := clampf(sqrt(acc.length() / 9.0), 0.4, 1.0)      # petit filet de gaz au début et à la fin, plein jet au milieu
 	var tourne := t > REVELE + 0.3 and sens == Vector3.ZERO and rot.length() > 0.12
 	_son -= dt
+	var fort := 0.0
+	var lieu := Vector3.ZERO
+	var poids := 0.0
 	for i in _jets.size():
 		var j := _jets[i]
 		var f := -(j.d as Vector3)      # le gaz sort d un côté, la navette part de l autre
 		var but := 0.0
-		if sens != Vector3.ZERO: but = 1.0 if f.dot(sens) > 0.9 else 0.0
+		if sens != Vector3.ZERO: but = pousse if f.dot(sens) > 0.9 else 0.0
 		elif tourne and j.p.y > 50.0 and absf(f.y) < 0.5: but = 1.0 if (j.p - CENTRE).cross(f).normalized().dot(rl.normalized()) > 0.8 else 0.0
 		var v: float = move_toward(j.f, but * randf_range(0.85, 1.0), dt * (8.0 if but > j.f else 5.0))
 		if but > 0.25 and j.f < 0.05 and _son <= 0.0:
-			Sfx.at("propulseur_%d" % (1 + randi() % 3), navette.to_global(j.p), 6.0, randf_range(0.9, 1.05), 70.0)
+			Sfx.at("jet_vanne", navette.to_global(j.p), -6.0, 0.85 if absf(sens.y) > 0.5 else 1.0, 500.0)      # la vanne s ouvre
 			_son = 0.7
 		j.f = v
+		fort = maxf(fort, v)
+		lieu += j.p * v
+		poids += v
 		(j.m as ShaderMaterial).set_shader_parameter("force", v)
 		(j.mi as Node3D).visible = v > 0.01
 		(j.c as CPUParticles3D).emitting = v > 0.2
+	# le souffle vient du côté d où sort le gaz et dure exactement autant que lui ; plus sourd pour les gros jets de la descente
+	_souffle.volume_db = linear_to_db(maxf(fort, 0.0001)) - 5.0
+	if poids > 0.01: _souffle.position = lieu / poids
+	_souffle.pitch_scale = (0.82 if absf(sens.y) > 0.5 else 1.0) * (0.86 + 0.14 * fort)
 	if t >= CONTACT and not _touche:
 		_touche = true
-		Sfx.ui("amarrage", 0.0)
+		Sfx.ui("amarrage", -9.0)
 	_pinces = move_toward(_pinces, 0.0 if t > CONTACT + 0.35 else 1.0, dt / 2.0)
 	station.ouvre(smoothstep(0.0, 1.0, _pinces))
 	var pris := _touche and _pinces <= 0.02
