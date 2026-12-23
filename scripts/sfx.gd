@@ -9,7 +9,7 @@ extends Node
 const NOMS := ["pistol", "smg", "ar", "mg", "pump", "sniper", "turret", "laser", "beam_charge", "beam_fire", "reload",
 	"hit_metal", "hit_dirt", "hitmarker", "bounce", "shield_hit", "dome_hit", "dome_break", "death",
 	"explosion", "meteor", "alarm", "jump", "land", "step", "build", "ecran", "ecran_fin", "choc", "reussite", "door",
-	"clic", "valide", "refus", "signal", "battement", "prise", "soin", "propulseur", "amarrage", "jet_gaz", "jet_vanne", "musique_fin",
+	"clic", "valide", "refus", "signal", "battement", "prise", "soin", "propulseur", "amarrage", "jet_gaz", "jet_vanne", "musique_fin", "musique_calme", "musique_combat",
 	"fire", "drone", "rover_sifflement", "rover_effort", "rover_roulement", "borne", "jet", "rocket", "wind", "lune", "loin_leger", "loin_lourd", "loin_explosion"]
 # de loin, le claquement disparaît et il ne reste que le roulement renvoyé par le relief
 const LOIN := {"pistol": "loin_leger", "smg": "loin_leger", "ar": "loin_leger", "laser": "loin_leger",

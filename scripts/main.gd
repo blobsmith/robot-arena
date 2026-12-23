@@ -170,6 +170,7 @@ func _ready() -> void:
 		ui.carte = mp
 		if args.has("bigmap"): mp.big = true   # test
 	add_child(layer)
+	add_child(Musique.new(player))
 	if mars: add_child(SignalPerdu.new(player, layer))
 	# fin de partie : code, boîte, fusée
 	if mars and not args.has("noend"):

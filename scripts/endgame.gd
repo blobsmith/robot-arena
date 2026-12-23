@@ -745,6 +745,7 @@ func start_launch() -> void:
 	flame_l.position.y = 1.0
 	rocket.add_child(flame_l)
 	for z in get_tree().get_nodes_in_group("tour"): (z as LaunchTower).open_arms(2.4)
+	get_tree().call_group("musique", "couper", 1.0)      # celle de la partie s efface
 	# musique composée sur les temps de la cinématique (assets/sons/source/cinematique.py)
 	_musique = AudioStreamPlayer.new()
 	_musique.stream = Sfx.lib["musique_fin"][0]

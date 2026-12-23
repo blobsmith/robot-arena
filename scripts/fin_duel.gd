@@ -21,6 +21,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Input.stop_joy_vibration(0)
+	get_tree().call_group("musique", "couper", 2.0)
 	Sfx.ui("reussite", 0.0, 1.0 if duel.gagne else 0.8)
 
 func _process(dt: float) -> void:
