@@ -32,6 +32,7 @@ const DUREE_PAS := 0.36
 
 var fname := "Bastion"
 var hp := MAX_HP
+var repare := true             # se remet en marche au bout d une minute
 var alive := true
 var h := 2.7
 var etat := GUET
@@ -338,7 +339,7 @@ func _think() -> void:
 	var sd := OUIE
 	for f in get_tree().get_nodes_in_group("fighters"):
 		var fi := f as Fighter
-		if not fi.alive or fi.dummy: continue
+		if not fi.alive or fi.dummy or fi is BotStation: continue
 		var d := fi.global_position.distance_to(global_position)
 		if fi.fire_t > 0.0 and d < sd:
 			sd = d
@@ -493,6 +494,7 @@ func _die(by: Fighter) -> void:
 	var fw := haut.global_basis.z
 	Pickup.spawn(get_parent(), Weapons.new_weapon("minigun", 2), global_position + Vector3(fw.x, 0, fw.z).normalized() * 3.4 + Vector3.UP)
 	destroyed.emit(by)
+	if not repare: return
 	await get_tree().create_timer(60.0, false).timeout
 	_repair()
 

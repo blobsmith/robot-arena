@@ -209,6 +209,28 @@ func _start_mode() -> void:
 	if Settings.mode > 0 and duel == null and modules.size():
 		duel = DuelNet.new(self) if Net.actif() else (Capture.new(self) if Settings.mode == 2 else Duel.new(self))
 		add_child(duel)
+	elif Settings.mode == 0 and endgame:      # la mission continue dans la station
+		endgame.titre = "Station orbitale"
+		endgame.apres = _vers_station
+
+# mission 2 : autre scène ; le chargement fige l image quelques secondes, alors on l annonce
+func _vers_station() -> void:
+	get_tree().paused = true
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	var c := _Attente.new()
+	layer.add_child(c)
+	for i in 3: await get_tree().process_frame
+	get_tree().change_scene_to_file("res://scenes/station.tscn")
+
+class _Attente extends Control:
+	func _draw() -> void:
+		var s := get_viewport_rect().size
+		draw_rect(Rect2(Vector2.ZERO, s), Color.BLACK)
+		Ui.txt(self, s / 2, "Station orbitale", 104, Ui.CLAIR, 0, true)
+		draw_rect(Rect2(s.x / 2 - 330, s.y / 2 + 28, 660, 4), Ui.ORANGE)
+		Ui.txt(self, s / 2 + Vector2(0, 74), "Arrimage en cours", 26, Color(Ui.CLAIR, 0.8), 0)
 
 # ---------------- jeu en ligne
 var _menu: CanvasLayer = null
@@ -291,6 +313,9 @@ func _open_menu() -> void:
 	m.en_ligne.connect(_open_salon.bind(m, layer))
 	if Net.avis != "": m.en_ligne.emit.call_deferred()      # partie interrompue : retour au menu en ligne, avec la raison
 	m.started.connect(func() -> void:
+		if Settings.mode == 0 and Settings.mission == 1:
+			_vers_station()
+			return
 		_menu = null
 		player.apply_perso(Settings.perso)
 		_start_mode()
@@ -348,13 +373,16 @@ func _open_pause() -> void:
 	# nouvelle partie : la scène repart de zéro et rouvre le menu de départ
 	m.to_menu.connect(func() -> void:
 		Net.quitte()
-		get_tree().paused = false
-		get_tree().reload_current_scene())
+		_au_menu())
+
+func _au_menu() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 # point libre loin du joueur (apparition des ennemis)
 var endgame: Endgame = null
 
-# tests : --endstage=1 code connu · 2 coffre ouvert · 3 boîte sur le dos · 4 soute ouverte · --launch : décollage
+# tests : --endstage=1 code connu · 2 coffre ouvert · 3 boîte sur le dos · 4 ascenseur descendu · --launch : décollage
 func _endgame_tests() -> void:
 	var eg := endgame
 	var st := int(args.get("endstage", "0"))
@@ -367,11 +395,10 @@ func _endgame_tests() -> void:
 		eg.use()
 	if st >= 4:
 		eg.hatch_open = true
-		eg.lid.rotation.x = -1.9
+		eg.ascenseur.bas = 1.0
+		eg.ascenseur.lumiere(true)
 	if args.has("launch"):
 		eg.done = true
-		eg.carrier = null
-		eg.box.global_position = eg.soute_pt
 		eg.start_launch()
 	if args.has("botbox"):   # test : le premier robot porte la boîte
 		for n in get_tree().get_nodes_in_group("fighters"):
@@ -475,6 +502,8 @@ func _feed(by: Fighter, v: Fighter) -> void:
 		ui.add_feed(who + (" as gelé" if v == player else " a gelé"))
 	elif v.last_cause == "signal":
 		ui.add_feed(who + (" as perdu le signal" if v == player else " a perdu le signal"))
+	elif v.last_cause == "vide":
+		ui.add_feed(who + (" es tombé dans le vide" if v == player else " est tombé dans le vide"))
 	elif v.last_cause == "tourelle":
 		ui.add_feed(who + (" as été abattu par un Bastion" if v == player else " a été abattu par un Bastion"))
 	elif v.last_cause == "drone":

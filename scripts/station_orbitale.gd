@@ -14,6 +14,7 @@ const COEUR := Vector3(0, -95, 0)
 var leger := false
 var pinces: Array[Node3D] = []            # bras du quai : fermés = 0, ouverts = 1
 var feux_quai: Array[StandardMaterial3D] = []
+var suiveurs: Array[SpotLight3D] = []     # projecteurs braqués sur la navette pendant toute l approche
 var _tourne: Node3D
 var _plasma: StandardMaterial3D
 var _soudures: Array[OmniLight3D] = []
@@ -25,6 +26,34 @@ static var _mm := {}
 func _pan(c: String, t: Vector2, metal: float, rug: float, genre := 0, c2 := "0b0b0c") -> Material:
 	var m: ShaderMaterial = _panneau(c, t, metal, rug, 0.0, genre, c2, 0.45, 0.0).duplicate()
 	m.set_shader_parameter("echelle", 3.2)
+	return m
+
+# tôles : t = plus grande pièce en mètres, hublots = part des tôles percées de petites fenêtres allumées
+func _tole(c: String, t: Vector2, metal: float, rug: float, hublots := 0.0, contraste := 1.0) -> ShaderMaterial:
+	var m := _nuance("coque", ["bruit", "grain", "metal_n"])
+	m.set_shader_parameter("teinte", Color(c))
+	m.set_shader_parameter("taille", t)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("rugosite", rug)
+	m.set_shader_parameter("hublots", hublots)
+	m.set_shader_parameter("contraste", contraste)
+	return m
+
+func _nuance(sh: String, img := ["bruit"]) -> ShaderMaterial:
+	BuildingSkin._make_noise()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/station_%s.gdshader" % sh)
+	for i: String in img: m.set_shader_parameter(i, BuildingSkin._noise if i == "bruit" else load("res://assets/matieres/%s.png" % i))
+	return m
+
+func _piece(salle: Vector3, force: float, monte: float, eteint := 0.16, chaud := 0.55, decal := Vector2.ZERO) -> ShaderMaterial:      # vitre avec des pièces derrière
+	var m := _nuance("vitre")
+	m.set_shader_parameter("salle", salle)
+	m.set_shader_parameter("force", force)
+	m.set_shader_parameter("monte", monte)
+	m.set_shader_parameter("eteint", eteint)
+	m.set_shader_parameter("chaud", chaud)
+	m.set_shader_parameter("decal", decal)
 	return m
 
 func _uni(c: String, metal := 0.4, rug := 0.5) -> StandardMaterial3D:
@@ -42,38 +71,38 @@ func _mat(k: String) -> Material:
 func _fait_mat(k: String) -> Material:
 	if leger:
 		match k:
-			"coque", "clair", "titane", "acier": return _uni("a9aaa8", 0.1, 0.65)
-			"fonce", "noir", "nervure", "int": return _uni("50545a", 0.2, 0.6)
+			"coque", "clair", "titane", "acier": return _tole("9a9da0", Vector2(24.0, 15.0), 0.25, 0.6, 0.35)
+			"fonce", "noir", "nervure", "int": return _tole("50545a", Vector2(18.0, 12.0), 0.3, 0.6, 0.15)
 			"rouge_p", "danger", "caisse", "jaune": return _uni("a8583a", 0.1, 0.6)
 			"solaire": return _uni("1b3a78", 0.4, 0.3)
-			"fenetre", "verre", "dome": return _verre("st_l", Color("1d4a55"), Color("5fc6d6"), 0.7).duplicate()
+			"fenetre", "verre", "dome": return _piece(Vector3(7.0, 3.6, 7.5), 2.2, 7.0)
 	match k:
-		"coque": return _pan("9fa1a1", Vector2(3.0, 1.9), 0.42, 0.46)
-		"clair": return _pan("bcbdba", Vector2(2.1, 1.4), 0.42, 0.42)
-		"titane": return _pan("70747a", Vector2(1.7, 1.2), 0.55, 0.42)
-		"fonce": return _pan("41454b", Vector2(1.6, 1.1), 0.5, 0.48)
-		"nervure": return _pan("85888a", Vector2(4.5, 1.3), 0.45, 0.45)
-		"rouge_p": return _pan("9c3a26", Vector2(2.2, 1.5), 0.2, 0.5)
+		"coque": return _tole("8b8f94", Vector2(16.0, 10.0), 0.55, 0.42, 0.24)
+		"clair": return _tole("a9acae", Vector2(9.0, 6.0), 0.55, 0.38, 0.0, 0.7)
+		"titane": return _tole("5d6268", Vector2(8.0, 5.0), 0.75, 0.38, 0.05)
+		"fonce": return _tole("30343a", Vector2(7.0, 5.0), 0.65, 0.42, 0.06)
+		"nervure": return _tole("70757b", Vector2(12.0, 3.0), 0.65, 0.40, 0.18)
+		"rouge_p": return _tole("8a2f1e", Vector2(7.0, 5.0), 0.35, 0.45, 0.0, 0.6)
 		"danger": return _pan("d99a1e", Vector2(0.9, 1), 0.1, 0.55, 1, "17181a")
 		"solaire": return _pan("16305e", Vector2(0.9, 0.9), 0.35, 0.16, 2)
 		"caisse": return _pan("a5672c", Vector2(1.1, 0.8), 0.2, 0.6)
 		"int":
-			var m := _uni("6d7478", 0.2, 0.6)
-			m.emission_enabled = true
-			m.emission = Color("9fb4b8")
-			m.emission_energy_multiplier = 0.30
+			var m := _nuance("salle")
+			m.set_shader_parameter("force", 2.1)
 			return m
-		"verre", "dome":
-			var m := _bulle().duplicate() as StandardMaterial3D
-			m.albedo_color = Color(0.34, 0.60, 0.66, 0.24 if k == "verre" else 0.34)
-			m.emission_energy_multiplier = 0.10
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"verre": return _nuance("verre")
+		"dome":
+			var m := _nuance("verre")
+			m.set_shader_parameter("teinte", Color("3c5f7a"))
+			m.set_shader_parameter("opaque", 0.12)
+			m.set_shader_parameter("maille", Vector2(400, 400))      # le dôme a déjà ses arceaux
 			return m
 		"plafonnier": return _lampe("st_plaf", Color("dff4ff"), 5.0)
 		"chaud": return _lampe("st_chaud", CHAUD, 5.0)
 		"plasma": return _lampe("st_plasma", Color("7f98ff"), 3.4)
 		"violet": return _lampe("st_violet", Color("c58cff"), 4.0)
-		"fenetre": return _verre("st_fen", Color("20343a"), Color("d6ecdf"), 0.55)
+		"fenetre": return _piece(Vector3(7.0, H_VITRE, 7.5), 1.7, 2.33)
+		"baie": return _piece(Vector3(4.2, 2.6, 4.0), 1.8, 4.2, 0.12, 0.8, Vector2(2.1, 1.3))      # petites fenêtres des couloirs, centrées
 		"halo":
 			var m := StandardMaterial3D.new()
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -82,6 +111,63 @@ func _fait_mat(k: String) -> Material:
 			m.albedo_color = Color(0.25, 0.32, 1.0, 0.35)
 			return m
 	return super._mat(k)
+
+const H_VITRE := 3.6      # hauteur d une pièce derrière les vitres du poste de commandement
+
+# toutes les faces reçoivent des coordonnées de texture en mètres, posées à plat sur la face (mètres le long de la ligne pour _bande)
+var _uv := []                 # donnés d avance par _bande, dans l ordre des points
+var _boite = null             # repère de la boîte en cours : ses textures partent de son centre
+var _uv_y := Vector2(0, 1)    # hauteur de départ et étirement (vitres : une pièce par étage)
+
+func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, edge := 0.0) -> void:
+	var l := [[a, na], [b, nb], [c, nc]]
+	if _uv.size() == 3:
+		for i in 3: l[i].append(_uv[i])
+	else:
+		var n := (na + nc).normalized()
+		var o := Vector3.ZERO
+		var h := Vector3.UP
+		if _boite != null:
+			o = (_boite as Transform3D).origin
+			h = (_boite as Transform3D).basis.y.normalized()
+		var x := h.cross(n)
+		x = x.normalized() if x.length() > 0.35 else ((_boite as Transform3D).basis.x.normalized() if _boite != null else Vector3.RIGHT)
+		var y := n.cross(x).normalized()
+		for e: Array in l: e.append(Vector2((e[0] - o).dot(x), ((e[0] - o).dot(y) - _uv_y.x) * _uv_y.y))
+	if (c - a).cross(b - a).dot(na + nb + nc) < 0: l = [l[0], l[2], l[1]]
+	for e: Array in l:
+		st.set_color(Color(edge, 0, 0))
+		st.set_normal(e[1])
+		st.set_uv(e[2])
+		st.add_vertex(e[0])
+
+func _xbox(k: String, s: Vector3, t: Transform3D, bevel: float) -> void:
+	# les petites boîtes montrent chacune un autre morceau de tôle ; les vitres restent centrées
+	_boite = t if k == "baie" else t.translated_local(Vector3(fmod(t.origin.x, 17.0), fmod(t.origin.y, 13.0), fmod(t.origin.z, 19.0)))
+	super(k, s, t, bevel)
+	_boite = null
+
+# les lampes portent loin : la caméra passe à des centaines de mètres
+func _lumiere(p: Vector3, c: Color, portee_l: float, e := 1.5) -> void:
+	var o := OmniLight3D.new()
+	o.position = p
+	o.light_color = c
+	o.omni_range = portee_l
+	o.light_energy = e
+	add_child(o)
+
+func _projo(p: Vector3, vers: Vector3, long: float, angle: float, e: float, c := CHAUD) -> SpotLight3D:      # projecteur qui rase la coque
+	var l := SpotLight3D.new()
+	l.position = p
+	var d := vers - p
+	l.basis = Basis.looking_at(d, Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT)
+	l.light_color = c
+	l.light_energy = e
+	l.spot_range = long
+	l.spot_angle = angle
+	l.spot_attenuation = 0.8
+	add_child(l)
+	return l
 
 func _dur(_cle: String) -> void: pass      # décor de cinématique : aucune collision
 func _solide(_s: Vector3, _p: Vector3, _r := Vector3.ZERO) -> void: pass
@@ -104,9 +190,13 @@ static func _octo(hw: float, hh: float, c := 0.58, b := 0.2) -> Array:      # co
 
 func _bande(k: String, pr: Array, l: Callable, u0: float, u1: float, seg: int) -> void:
 	var st := _surf(k)
+	var z0 := 0.0
 	for i in seg:
 		var a: Transform3D = l.call(lerpf(u0, u1, float(i) / seg))
 		var b: Transform3D = l.call(lerpf(u0, u1, float(i + 1) / seg))
+		if i == 0: z0 = u0 * a.origin.distance_to(b.origin) / maxf(absf(u1 - u0) / seg, 0.0001)
+		var z1 := z0 + a.origin.distance_to(b.origin)
+		var v := 0.0
 		for j in pr.size() - 1:
 			var p: Vector2 = pr[j]
 			var q: Vector2 = pr[j + 1]
@@ -118,8 +208,14 @@ func _bande(k: String, pr: Array, l: Callable, u0: float, u1: float, seg: int) -
 			var q0 := a * Vector3(q.x, q.y, 0)
 			var p1 := b * Vector3(p.x, p.y, 0)
 			var q1 := b * Vector3(q.x, q.y, 0)
+			var w := v + p.distance_to(q)
+			_uv = [Vector2(z0, v), Vector2(z0, w), Vector2(z1, w)]
 			_tri(st, p0, q0, q1, na, na, nb)
+			_uv = [Vector2(z0, v), Vector2(z1, w), Vector2(z1, v)]
 			_tri(st, p0, q1, p1, na, nb, nb)
+			v = w
+		z0 = z1
+	_uv = []
 
 func _nerf(k: String, pr: Array, l: Callable, u0: float, u1: float, seg := 1) -> void:      # anneau plein, fermé aux deux bouts
 	_bande(k, pr + [pr[0]], l, u0, u1, seg)
@@ -216,7 +312,7 @@ func _couloir(a: Vector3, b: Vector3, r: float, k := "coque") -> void:
 	for i in n:
 		var u := d * (i + 0.5) / n
 		for s: float in [-1.0, 1.0]:
-			_sur("chaud", Vector3(0.3, 0.9, d / n * 0.42), l, u, s * r * 1.0, r * 0.1, 0, 0.05)
+			_sur("baie", Vector3(0.3, 1.7, d / n * 0.56), l, u, s * r * 1.0, r * 0.1, 0, 0.05)
 			_sur("fonce", Vector3(0.9, r * 0.35, d / n * 0.5), l, u, s * r * 0.98, -r * 0.5, 0, 0.1)
 	for s: float in [-1.0, 1.0]: _cyl("fonce", (l.call(0.0) as Transform3D) * Vector3(s * r * 0.4, r * 1.15, 0), (l.call(d) as Transform3D) * Vector3(s * r * 0.4, r * 1.15, 0), r * 0.09, 8)
 
@@ -260,6 +356,7 @@ func batir() -> void:
 	_anneau()
 	_noyau()
 	_reacteur()
+	_eclairage()
 	_usine()
 	_commandement()
 	_quai()
@@ -274,6 +371,35 @@ func batir() -> void:
 	if not leger:
 		_bras_quai()
 		_trafic()
+
+# projecteurs et lampes intérieures : hors du Soleil, c est la station elle même qui s éclaire
+func _eclairage() -> void:
+	if leger: return
+	var froid := Color("cfe2ff")
+	for i in 12:      # chaque travée de l anneau, derrière sa baie
+		var a := (i + 0.5) * TAU / 12
+		_lumiere(Vector3(sin(a) * 98.0, 9.0, cos(a) * 98.0), CHAUD if i % 3 else froid, 26.0, 5.0)
+	for i in 6:       # toit de l anneau, rasé depuis le moyeu
+		var a := (i + 0.25) * TAU / 6
+		var d := Vector3(sin(a), 0, cos(a))
+		_projo(d * 44.0 + Vector3.UP * 13.0, d * 100.0 + Vector3.UP * 13.0, 95.0, 44.0, 26.0, froid)
+	# usine : grande face ronde, toit et flanc tourné vers le quai
+	_projo(Vector3(-222, -52, 196), Vector3(-222, 0, 163), 100.0, 54.0, 34.0)
+	_projo(Vector3(-190, 62, 190), Vector3(-222, 20, 160), 100.0, 46.0, 16.0, froid)
+	for z: float in [-70.0, 10.0, 90.0]: _projo(Vector3(-214, 66, z), Vector3(-206, 40, z + 44.0), 100.0, 54.0, 18.0, froid)
+	for z: float in [60.0, 120.0]: _projo(Vector3(-150, -12, z), Vector3(-176, 14, z + 10.0), 80.0, 52.0, 9.0)
+	# poste de commandement : terrasses éclairées d en haut, ventre par le chantier
+	for s: float in [-1.0, 1.0]:
+		_projo(Vector3(4 + s * 16.0, 24, 192), Vector3(4 + s * 40.0, -10, 200), 80.0, 52.0, 16.0)
+		_projo(Vector3(4 + s * 40.0, -38, 214), Vector3(4 + s * 20.0, -14, 196), 60.0, 48.0, 8.0, froid)
+	_projo(Vector3(4, 26, 206), Vector3(4, -10, 236), 70.0, 52.0, 9.0)
+	# la navette en approche : un projecteur chaud depuis le bout de l usine, un froid depuis le poste de commandement
+	suiveurs.append(_projo(Vector3(-214, 52, 262), QUAI + Vector3(-34, 111, 92), 340.0, 26.0, 34.0))
+	suiveurs.append(_projo(Vector3(-30, 14, 222), QUAI + Vector3(-34, 111, 92), 340.0, 26.0, 26.0, froid))
+	# tour du quai, dôme et parabole
+	_projo(QUAI + Vector3(14, 2, -30), QUAI + Vector3(0, 74, -52), 120.0, 24.0, 22.0)
+	_projo(Vector3(-60, 0, -118), Vector3(-100, 8, -150), 90.0, 45.0, 12.0, froid)
+	_projo(Vector3(30, 16, -140), Vector3(46, 34, -152), 60.0, 50.0, 10.0)
 
 func _anneau() -> void:
 	var l := _cercle(ANNEAU, 0.0)
@@ -456,7 +582,9 @@ func _commandement() -> void:      # poste de commandement : trois niveaux vitr�
 		var z: float = q[2]
 		var h: float = q[3]
 		_tronc("coque", c, [[x * 0.86, z * 0.86, q[0] - 1.0], [x, z, q[0] + 1.6], [x, z, q[0] + 2.6]], q[4])
+		_uv_y = Vector2(c.y + q[0] + 2.6, H_VITRE / (h - 4.6))
 		_tronc("fenetre", c, [[x - 0.9, z - 0.9, q[0] + 2.6], [x - 1.6, z - 1.6, q[0] + h - 2.0]], q[4] - 0.6)
+		_uv_y = Vector2(0, 1)
 		_tronc("clair", c, [[x + 0.6, z + 0.6, q[0] + h - 2.0], [x + 0.6, z + 0.6, q[0] + h - 0.8], [x * 0.9, z * 0.9, q[0] + h + 1.0]], q[4])
 		if leger: continue
 		for i in 28:      # meneaux
@@ -467,7 +595,9 @@ func _commandement() -> void:      # poste de commandement : trois niveaux vitr�
 			_box("titane", Vector3(0.5, h - 4.0, 0.7), c + d * k + Vector3.UP * (q[0] + h / 2 + 0.3), Vector3(0, a, 0), 0.1)
 	_tronc("titane", c, [[14, 14, -20], [26, 22, -8], [33, 28, -1]], 9)
 	_tronc("coque", c + Vector3(38, -3, 12), [[12, 14, 0], [14, 16, 2], [14, 16, 7], [11, 13, 9]], 5)
+	_uv_y = Vector2(c.y, H_VITRE / 2.6)
 	_tronc("fenetre", c + Vector3(38, -3, 12), [[14.15, 16.15, 3], [14.15, 16.15, 5.6]], 5)
+	_uv_y = Vector2(0, 1)
 	if leger: return
 	for i in 14: _box(["titane", "fonce", "clair"][i % 3], Vector3(_g.randf_range(2, 6), _g.randf_range(1, 3), _g.randf_range(2, 6)), c + Vector3(_g.randf_range(-15, 15), 26.5, _g.randf_range(-11, 11)), Vector3.ZERO, 0.3)
 	for p: Vector3 in [Vector3(-10, 26, -4), Vector3(12, 26, 6), Vector3(4, 26, -9)]: _antenne_g(c + p, 12.0 + p.x * 0.2)

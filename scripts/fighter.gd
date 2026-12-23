@@ -589,7 +589,7 @@ func _ray(o: Vector3, d: Vector3, dist: float) -> Dictionary:
 	if ride_rid.is_valid(): sans.append(ride_rid)
 	for e: Ecran in get_tree().get_nodes_in_group("ecrans"):      # on tire à travers les boucliers de son camp
 		if e.protege(self): sans.append(e.get_rid())
-	if team != 0:      # les tirs traversent les alliés
+	if team != 0 or self is BotStation:      # les tirs traversent les alliés
 		for f in get_tree().get_nodes_in_group("fighters"):
 			if f != self and allied(f):
 				sans.append((f as Fighter).get_rid())

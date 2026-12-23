@@ -32,6 +32,7 @@ var perso := 0          # perso du joueur (index dans Perso.LIST), choisi dans l
 var mode := 0
 var but := 20           # éliminations à atteindre
 const BUTS := [20, 30]
+var mission := 0        # mode mission : 0 = la Lune, 1 = la station orbitale (scenes/station.tscn) ; test : --mission=1
 var rejouer := false    # la scène repart dans le même mode, sans repasser par le menu
 
 func set_mode(m: int, b: int) -> void:
@@ -50,6 +51,13 @@ func on_player(group: String, me: Node, qui: Fighter = null) -> int:
 		if e == me: continue
 		if (e.get("target") == qui) if qui else (e.get("target") is Player): n += 1
 	return n
+func set_mission(m: int) -> void:
+	mission = clampi(m, 0, 1)
+	var c := ConfigFile.new()
+	c.load(CFG)
+	c.set_value("jeu", "mission", mission)
+	c.save(CFG)
+
 const CFG := "user://settings.cfg"
 
 func diff(table: Array) -> float:
@@ -135,11 +143,15 @@ func _ready() -> void:
 		mode = clampi(int(c.get_value("jeu", "mode", 0)), 0, 2)
 		but = int(c.get_value("jeu", "but", 20))
 		if not but in BUTS: but = BUTS[0]
-	if Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--shot")): mode = 0      # tests : mission par défaut
+		mission = clampi(int(c.get_value("jeu", "mission", 0)), 0, 1)
+	if Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--shot")):      # tests : mission par défaut
+		mode = 0
+		mission = 0
 	for a in OS.get_cmdline_user_args():   # test : --diff=0|1|2
 		if a.begins_with("--diff="): difficulty = clampi(int(a.substr(7)), 0, 2)
 		if a.begins_with("--qual="): quality = clampi(int(a.substr(7)), 0, 2)
 		if a.begins_with("--mode="): mode = clampi(int(a.substr(7)), 0, 2)
+		if a.begins_with("--mission="): mission = clampi(int(a.substr(10)), 0, 1)
 		if a.begins_with("--but="): but = int(a.substr(6))
 		if a.begins_with("--planet="): planet = clampi(int(a.substr(9)), 0, 1)
 		if a.begins_with("--perso="): perso = clampi(int(a.substr(8)), 0, Perso.LIST.size() - 1)

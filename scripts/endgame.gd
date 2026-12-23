@@ -4,8 +4,8 @@ extends Node3D
 #   1. le code du coffre s'affiche sur l'écran de bord du rover (Cratère Rouge)
 #   2. on le saisit au pupitre du laboratoire (à l'ouest de la Mine de Fer) : la chambre froide s'ouvre, un plateau avance
 #   3. on prend la boîte (elle disparaît, la lumière du porteur devient bleue ; elle tombe si on est détruit) ; le code de lancement est écrit dessus
-#   4. à la console de la fusée (Pas de Tir) on saisit ce code : la soute s'ouvre
-#   5. on dépose la boîte : décollage (tour, allumage, vue large, montée), puis arrivée à la station orbitale (Arrimage)
+#   4. à la console de la fusée (Pas de Tir) on saisit ce code : l'ascenseur descend du ventre de la navette
+#   5. on monte à bord avec la boîte : décollage (tour, allumage, vue large, montée), puis arrivée à la station orbitale (Arrimage)
 
 const ROVER_T := Vector2(14, -129)     # écran de bord à côté du rover
 
@@ -37,7 +37,7 @@ var rocket: Node3D
 var rocket_base: Vector3
 var console_pt: Vector3
 var soute_pt: Vector3
-var lid: Node3D
+var ascenseur: Ascenseur
 var keypad: Keypad
 var titre := "Mission accomplie"      # fin de la cinématique
 var apres := Callable()               # autre mode : ce qui suit la cinématique (écran des scores)
@@ -153,6 +153,9 @@ var _legs_in := false
 func _build_rocket() -> void:
 	var c := Mars.PAD
 	rocket_base = Vector3(c.x, mars.pad_y + 0.4, c.y)   # posée sur la dalle, sur ses propres pieds
+	_pose_navette()
+
+func _pose_navette() -> void:
 	rocket = Node3D.new()
 	add_child(rocket)
 	rocket.position = rocket_base
@@ -177,6 +180,8 @@ func _build_rocket() -> void:
 		rocket_body.add_child(cs)
 		if mi.has_meta("axe"): legs.append(mi)
 	rocket.add_child(rocket_body)
+	ascenseur = Ascenseur.new()
+	rocket.add_child(ascenseur)
 
 # pieds télescopiques : le tube et sa semelle remontent dans le fourreau, la bague suit à mi-course
 func _retract_legs() -> void:
@@ -191,7 +196,7 @@ func _extend_legs() -> void:
 	Sfx.at("door", rocket.global_position, 6.0, 0.6, 60.0)
 	for mi in legs: create_tween().tween_property(mi, "position", Vector3.ZERO, LEG_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-# console de lancement + soute sur la dalle
+# console de lancement sur la dalle ; on embarque sous la navette
 func _build_launch_console() -> void:
 	var c := Mars.PAD
 	var g := mars.pad_y + 0.4
@@ -200,11 +205,7 @@ func _build_launch_console() -> void:
 	root.position = Vector3(c.x - 6.0, g, c.y + 21.0)
 	rocket_holo = _console(root, Vector3.ZERO, "CONSOLE DE LANCEMENT")
 	console_pt = root.to_global(Vector3(0, 1, 1.2))
-	var s := Hold.new()
-	s.position = Vector3(c.x - 3.0, g, c.y + 21.0)
-	add_child(s)
-	lid = s.lid
-	soute_pt = s.to_global(Vector3(0, 1, 0))
+	soute_pt = rocket_base + Vector3.UP
 
 # console futuriste : colonne effilée cerclée de lumière, pupitre incliné à touches lumineuses,
 # écran holographique flottant (cadre, balayage, scintillement) et anneau qui tourne au-dessus. Face à +Z.
@@ -494,6 +495,9 @@ func _process(dt: float) -> void:
 	if cin_t >= 0.0:
 		_cinematic(dt)
 		return
+	if monte_t >= 0.0:
+		_embarque(dt)
+		return
 	if not actif:
 		_holo_anim(dt)
 		return
@@ -535,8 +539,8 @@ func _process(dt: float) -> void:
 	elif not hatch_open and pp.distance_to(console_pt) < 2.0:
 		prompt = "saisir le code de lancement"
 		_use = "rocket"
-	elif hatch_open and carrier == player and pp.distance_to(soute_pt) < 2.8:
-		prompt = "mettre la boîte dans la soute"
+	elif hatch_open and carrier == player and ascenseur.bas > 0.99 and pp.distance_to(soute_pt) < 2.6:
+		prompt = "monter à bord avec la boîte"
 		_use = "insert"
 
 # appelé par le joueur (□ / R)
@@ -553,15 +557,7 @@ func use() -> void:
 		"take":
 			take(player)
 		"insert":
-			carrier = null
-			_show_box(true)
-			box.global_position = soute_pt + Vector3.UP * 0.1
-			box.rotation = Vector3.ZERO
-			Sfx.at("door", soute_pt, 0.0, 0.8)
-			create_tween().tween_property(box, "global_position", soute_pt - Vector3.UP * 0.6, 0.8)
-			create_tween().tween_property(lid, "rotation:x", 0.0, 0.8).set_delay(0.6)
-			done = true
-			get_tree().create_timer(1.6, false).timeout.connect(start_launch)
+			embarquer()
 	prompt = ""
 
 func _on_code(c: String) -> void:
@@ -576,12 +572,12 @@ ACCÈS AUTORISÉ")
 		get_tree().create_timer(2.6, false).timeout.connect(func() -> void: announce("Chambre ouverte : prends la boîte et apporte-la à la fusée (Pas de Tir)"))
 	else:
 		_holo_ok(rocket_holo, "CONSOLE DE LANCEMENT
-SOUTE OUVERTE")
+ASCENSEUR DÉPLOYÉ")
 		hatch_open = true
-		Sfx.at("door", soute_pt, 0.0, 0.9)
-		create_tween().tween_property(lid, "rotation:x", -1.9, 1.0).set_delay(0.5)
+		ascenseur.lumiere(true)
+		ascenseur.va(1.0, 3.5)
 		get_tree().create_timer(0.9, false).timeout.connect(func() -> void:
-			announce("Soute ouverte : dépose la boîte !" if carrier == player else "Soute ouverte : il faut maintenant la boîte du laboratoire"))
+			announce("L’ascenseur descend sous la navette : monte à bord avec la boîte !" if carrier == player else "L’ascenseur est là, mais il faut la boîte du laboratoire pour partir"))
 
 func _on_pad_closed() -> void:
 	get_tree().create_timer(0.15, false).timeout.connect(func() -> void: _freeze(false))
@@ -619,7 +615,7 @@ func objectives() -> Array:
 		["Ouvrir la chambre froide du laboratoire" + (" : code " + code_a if knows_a else ""), vault_open],   # le code reste lisible à l étape où on le tape
 		[_box_txt(), carrier == player or (took and carrier == null and not dropped)],
 		["Console de la fusée" + (" : code " + code_b if carrier == player else " : saisir le code"), hatch_open],
-		["Mettre la boîte dans la soute", done]]
+		["Monter dans la navette avec la boîte", done]]
 
 func _box_txt() -> String:
 	if carrier == player: return "Boîte : code de lancement " + code_b
@@ -650,8 +646,65 @@ func waypoints() -> Array:
 	if carrier != player: w.append([box.global_position, Ui.GLACE, _box_name()])
 	var y := Ui.ORANGE
 	if not knows_a and not vault_open: w.append([rover_pt, y, "Code du coffre (rover)"])
-	elif carrier == player: w.append([soute_pt if hatch_open else console_pt, y, "Soute de la fusée" if hatch_open else "Console de la fusée"])
+	elif carrier == player: w.append([soute_pt if hatch_open else console_pt, y, "Monter à bord" if hatch_open else "Console de la fusée"])
 	return w
+
+# ================= embarquement : le robot monte dans la navette avec la boîte
+const MONTEE := [0.9, 5.6]      # secondes : le plateau part, il est dans la coque
+var monte_t := -1.0
+var _pose0 := Vector3.ZERO
+
+func _figer() -> void:      # le reste du monde s arrête pendant les cinématiques
+	player.frozen = true
+	keypad.visible = false
+	if hud_layer: hud_layer.visible = false
+	for gname in ["fighters", "drones", "turrets"]:
+		for n in get_tree().get_nodes_in_group(gname):
+			if n != player: n.process_mode = Node.PROCESS_MODE_DISABLED
+	if cold: cold.process_mode = Node.PROCESS_MODE_DISABLED
+
+func embarquer() -> void:
+	if monte_t >= 0.0 or cin_t >= 0.0: return
+	done = true
+	monte_t = 0.0
+	_figer()
+	player.set_physics_process(false)
+	player.velocity = Vector3.ZERO
+	player.crouch = false
+	player.aiming = false
+	player.pitch = 0.0
+	_pose0 = player.global_position
+	_show_box(false)
+	beacon.visible = false
+	cam = Camera3D.new()
+	cam.far = 4000.0
+	cam.fov = 50.0
+	add_child(cam)
+	cam.make_current()
+
+func _embarque(dt: float) -> void:
+	var avant := monte_t
+	monte_t += dt
+	var t := monte_t
+	if avant < MONTEE[0] and t >= MONTEE[0]: ascenseur.va(0.0, MONTEE[1] - MONTEE[0])
+	# il rejoint le milieu du plateau, se tourne vers nous, puis monte dans la lumière
+	var k := smoothstep(0.0, MONTEE[0], t)
+	var s := ascenseur.sol()
+	player.global_position = Vector3(lerpf(_pose0.x, s.x, k), s.y, lerpf(_pose0.z, s.z, k))
+	player.spd = _pose0.distance_to(rocket_base) / MONTEE[0] * float(t < MONTEE[0])
+	player.air_t = 0.0
+	player.yaw = lerp_angle(player.yaw, 0.35, 1.0 - exp(-dt * 5.0))
+	var y := s.y - rocket_base.y
+	player.visible = y < Ascenseur.VENTRE - 0.6
+	cam.global_position = rocket_base + Vector3(3.2 + t * 0.25, 1.5 + y * 0.12, 9.5 - t * 0.2)
+	cam.look_at(rocket_base + Vector3(0, 1.7 + y * 0.92, 0))
+	if t >= MONTEE[1] + 0.5 or (t > 0.5 and Input.is_action_just_pressed("jump")):
+		ascenseur.lumiere(false, 0.3)
+		if ascenseur._tw: ascenseur._tw.kill()
+		ascenseur.bas = 0.0
+		player.visible = false
+		cam.queue_free()
+		start_launch()
 
 # ================= décollage
 var cin_t := -1.0
@@ -682,14 +735,7 @@ func start_launch() -> void:
 	add_child(arrimage)
 	arrimage.preparer()
 	cin_t = 0.0
-	player.frozen = true
-	keypad.visible = false
-	if hud_layer: hud_layer.visible = false
-	# le reste du monde s arrête pendant la cinématique
-	for gname in ["fighters", "drones", "turrets"]:
-		for n in get_tree().get_nodes_in_group(gname):
-			if n != player: n.process_mode = Node.PROCESS_MODE_DISABLED
-	if cold: cold.process_mode = Node.PROCESS_MODE_DISABLED
+	_figer()
 	rocket_body.process_mode = Node.PROCESS_MODE_DISABLED   # plus de collision : la navette va bouger
 	cam = Camera3D.new()
 	cam.far = 4000.0
@@ -968,12 +1014,12 @@ func _go_space() -> void:
 		sky.sky_material = skm
 		_env.sky = sky
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		_env.ambient_light_color = Color(0.55, 0.6, 0.72)
-		_env.ambient_light_energy = 0.36
+		_env.ambient_light_color = Color(0.42, 0.52, 0.78)
+		_env.ambient_light_energy = 0.17
 	# lumière de la planète éclairée, par en dessous
 	var bounce := DirectionalLight3D.new()
 	bounce.light_color = Color("cfd2d8") if Mars.lune() else Color("e09a68")
-	bounce.light_energy = 0.35
+	bounce.light_energy = 0.28
 	bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(bounce)
 	bounce.look_at_from_position(Vector3(0.3, -1, 0.2), Vector3.ZERO, Vector3.BACK)
@@ -1065,5 +1111,5 @@ class _Overlay extends Control:
 			var l := 330.0 * smoothstep(0.0, 1.0, (t - END_AT) / 1.2)
 			draw_line(Vector2(S.x / 2 - l, y + 30), Vector2(S.x / 2 + l, y + 30), Color(Ui.ORANGE, a), 4.0)
 			if eg.apres.is_valid(): return
-			Ui.txt(self, Vector2(S.x / 2, y + 74), "La navette a rejoint la station avec la boîte à bord", 26, Color(Ui.CLAIR, 0.8 * a), 0)
+			Ui.txt(self, Vector2(S.x / 2, y + 74), "Tu as rejoint la station avec la boîte", 26, Color(Ui.CLAIR, 0.8 * a), 0)
 			if t > END_AT + 2.5: Ui.aides(self, Vector2(S.x / 2, y + 150), [["jump", "rejouer"]], 22, 1.0, 0)

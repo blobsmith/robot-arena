@@ -143,6 +143,9 @@ func _rotation(a: Basis, b: Basis) -> Vector3:
 func image(t: float, dt: float) -> void:
 	var o := pose(t)
 	navette.global_transform = global_transform * o
+	for l in station.suiveurs:      # les projecteurs du quai la gardent dans leur faisceau
+		var d := o * CENTRE - l.position
+		if d.length() > 1.0: l.basis = Basis.looking_at(d, Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT)
 	var h := 0.12
 	var avant := pose(t - h)
 	var apres := pose(t + h)

@@ -271,8 +271,9 @@ func _physics_process(dt: float) -> void:
 			wz = clampf(c.z, -165, 165)
 		elif target == null and not duel and chasse <= 0.0 and (Vector2(wx - global_position.x, wz - global_position.z).length() < 4 or stuck > 1.5):
 			stuck = 0.0
-			wx = clampf(global_position.x + randf_range(-45, 45), -165, 165)
-			wz = clampf(global_position.z + randf_range(-45, 45), -165, 165)
+			var c := _flane()
+			wx = c.x
+			wz = c.z
 	_grab_loot()
 	_open_doors(dt)
 	var mv := Vector2.ZERO
@@ -334,6 +335,7 @@ func _physics_process(dt: float) -> void:
 			var o := _vers(wx, wz)
 			crouch = false
 			if o.length() > 1.0: mv = o.normalized() + r * strafe * side * 0.35
+		mv = _approche(t, mv)
 		var want := _pick(dist)
 		if slot != want: switch_slot(want)
 		var it = cur_item()
@@ -423,6 +425,12 @@ func _debloque(dt: float, mv: Vector2) -> Vector2:
 	_fuite -= dt
 	if is_on_floor() and _bloque >= 4: velocity.y = 8.5
 	return _fuite_d
+
+# où se promener quand il ne voit personne ; et comment rejoindre une cible (BotStation : par les couloirs et les escaliers)
+func _flane() -> Vector3:
+	return Vector3(clampf(global_position.x + randf_range(-45, 45), -165, 165), 0, clampf(global_position.z + randf_range(-45, 45), -165, 165))
+
+func _approche(_cible: Fighter, mv: Vector2) -> Vector2: return mv
 
 func _pres_module() -> SpawnModule:
 	var best: SpawnModule = null

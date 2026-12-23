@@ -457,7 +457,7 @@ func _mission(S: Vector2) -> void:
 		if _etape >= 0 and cur > _etape: _etape_t = 2.5
 		_etape = cur
 	var x := S.x - Ui.MARGE
-	var y := MINI_BAS + 14
+	var y := (MINI_BAS if carte else Ui.MARGE) + 14
 	var s := String(obs[cur][0]) if cur < obs.size() else "Mission accomplie"
 	var lignes := _coupe(s, 24, 330.0)
 	var lw := obs.size() * 34.0

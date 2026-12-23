@@ -2,9 +2,9 @@ class_name StartMenu
 extends Control
 # Menu de départ : titre, mode de jeu, difficulté, graphismes, choix du perso (aperçu 3D qui tourne), bouton JOUER.
 # Le jeu est en pause derrière.
-# Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = mode, △ = difficulté, □ = éliminations, L1 R1 = graphismes, ✕ pour jouer.
+# Manette : ◀ ▶ (croix ou stick) = perso, ▲ ▼ = mode, △ = difficulté, □ = mission ou éliminations, L1 R1 = graphismes, ✕ pour jouer.
 # ○ ou L = jouer en ligne (salon_menu.gd).
-# Clavier : ← → / Q D = perso, ↑ ↓ / Z S = mode, F = difficulté, R = éliminations, G = graphismes, Entrée ou Espace pour jouer.
+# Clavier : ← → / Q D = perso, ↑ ↓ / Z S = mode, F = difficulté, R = mission ou éliminations, G = graphismes, Entrée ou Espace pour jouer.
 # Souris : clic sur ce qu on veut ; flèches ou aperçu = perso suivant.
 
 signal started
@@ -15,10 +15,13 @@ const INFO := [
 	"Dégâts et robots normaux, toujours le jour",
 	"Plus de dégâts, robots précis, nuit glaciale et météorites",
 ]
-const MODES := [["Mission", "Fais décoller la fusée avant les autres robots"], ["Élimination", "4 contre 4, le premier camp au but gagne"],
+const MISSIONS := [["Lune", "Fais décoller la fusée avec la boîte"], ["Station", "Reprends la station orbitale"]]
+const MODES := [["Mission", ""], ["Élimination", "4 contre 4, le premier camp au but gagne"],
 	["Drapeau", "Vole le drapeau, plante-le à la navette, tiens la zone"]]
 
 var msel := 0         # mode de jeu
+var xsel := 0         # mission
+var _miss: Array[Rect2] = []
 var bsel := 20        # éliminations à atteindre
 var sel := 0          # difficulté
 var _diffs: Array[Rect2] = []
@@ -78,6 +81,7 @@ func _ready() -> void:
 	sel = Settings.difficulty
 	msel = Settings.mode
 	bsel = Settings.but
+	xsel = Settings.mission
 	psel = Settings.perso
 	qsel = Settings.quality
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -197,7 +201,13 @@ func _but(b: int) -> void:
 	bsel = b
 	Sfx.ui("clic", -4.0)
 
+func _mission(i: int) -> void:
+	if msel != 0 or i == xsel: return
+	xsel = i
+	Sfx.ui("clic", -4.0)
+
 func _but_suivant() -> void:
+	_mission(1 - xsel)
 	_but(Settings.BUTS[(Settings.BUTS.find(bsel) + 1) % Settings.BUTS.size()])
 
 func _perso(d: int) -> void:
@@ -215,6 +225,7 @@ func _qual(q: int) -> void:
 func _garde() -> void:
 	Settings.set_difficulty(sel)
 	Settings.set_mode(msel, bsel)
+	Settings.set_mission(xsel)
 	Settings.set_perso(psel)
 
 func _ligne() -> void:
@@ -270,6 +281,8 @@ func _input(e: InputEvent) -> void:
 			if _diffs[i].has_point(e.position): _diff(i)
 		for i in _rows.size():
 			if _rows[i].has_point(e.position): _move(i - msel)
+		for i in _miss.size():
+			if _miss[i].has_point(e.position): _mission(i)
 		for i in _buts.size():
 			if _buts[i].has_point(e.position): _but(Settings.BUTS[i])
 	get_viewport().set_input_as_handled()
@@ -292,6 +305,7 @@ func _draw() -> void:
 	y += 16
 	_rows.clear()
 	_buts.clear()
+	_miss.clear()
 	for i in MODES.size():
 		var on := i == msel
 		var r := Rect2(x, y, w, 74)
@@ -299,7 +313,15 @@ func _draw() -> void:
 		Ui.plaque(self, r, Color(1, 1, 1, 0.13) if on else Color(1, 1, 1, 0.045))
 		if on: Ui.cadre(self, r, Ui.ORANGE, 2.5)
 		Ui.txt(self, r.position + Vector2(24, 36), MODES[i][0], 30, Ui.CLAIR if on else Ui.GRIS, -1, true)
-		Ui.txt(self, r.position + Vector2(24, 61), MODES[i][1], 17, Color(Ui.CLAIR, 0.8) if on else Color(Ui.GRIS, 0.75))
+		Ui.txt(self, r.position + Vector2(24, 61), MISSIONS[xsel][1] if i == 0 else MODES[i][1], 17, Color(Ui.CLAIR, 0.8) if on else Color(Ui.GRIS, 0.75))
+		if i == 0:          # quelle mission
+			for k in MISSIONS.size():
+				var bo := k == xsel
+				var b := Rect2(r.end.x - 20 - (MISSIONS.size() - k) * 98, r.position.y + 20, 92, 38)
+				_miss.append(b)
+				Ui.plaque(self, b, Color(Ui.ORANGE if on else Ui.GRIS, 0.9 if on else 0.35) if bo else Color(1, 1, 1, 0.08), 8.0)
+				Ui.txt(self, b.get_center() + Vector2(0, 7), MISSIONS[k][0], 20, Ui.ENCRE if bo else Ui.GRIS, 0, true)
+			if on: Ui.touche(self, Vector2(_miss[0].position.x - Ui.larg_touche("but", 24.0) - 10, r.position.y + 39), "but", 24.0, 0.8)
 		if i == 1:          # nombre d éliminations à atteindre
 			for k in Settings.BUTS.size():
 				var bo: bool = Settings.BUTS[k] == bsel
