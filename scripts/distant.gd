@@ -177,7 +177,7 @@ func tir_vu(pts: PackedVector3Array, quoi: PackedByteArray) -> void:
 	var feu: float = Weapons.FEU.get(it.t, 1.0)
 	kick = 1.0 if it.t == "pump" else (0.8 if it.t == "minigun" else 0.55)
 	Fx.casing(mz - (pts[0] - mz).normalized() * 0.75, Vector3(-cos(yaw), 0, sin(yaw)), feu)
-	Sfx.at({"minigun": "mg", "rpg": "pump"}.get(it.t, it.t), mz, 0.0, 1.25 if it.t == "minigun" else 1.0, 10.0)
+	Sfx.at({"minigun": "mg", "rpg": "pump"}.get(it.t, it.t), mz, 0.0, 1.08 if it.t == "minigun" else 1.0, 10.0)
 	for i in pts.size():
 		var p := pts[i]
 		var n := (mz - p).normalized()

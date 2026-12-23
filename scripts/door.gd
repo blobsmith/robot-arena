@@ -88,7 +88,7 @@ func _blocked() -> bool:
 func toggle() -> bool:
 	if locked: return false
 	if is_open and _blocked():
-		Sfx.at("beep", use_point(), -6.0, 0.6, 4.0)
+		Sfx.at("refus", use_point(), -3.0, 1.0, 5.0)
 		return false
 	set_open(not is_open)
 	Net.dit("porte", [self, is_open])

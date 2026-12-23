@@ -27,7 +27,7 @@ func open(t: String) -> void:
 	msg = ""
 	locked = false
 	visible = true
-	Sfx.ui("beep", -8.0, 1.3)
+	Sfx.ui("valide", -7.0)
 
 func code() -> String:
 	return "".join(digits.map(func(d: int) -> String: return str(d)))
@@ -39,12 +39,12 @@ func result(ok: bool) -> void:
 		locked = true
 		msg = "Code accepté"
 		msg_col = Color(0.4, 1.0, 0.5)
-		Sfx.ui("beep", -4.0, 1.8)
+		Sfx.ui("valide", -2.0, 0.9)
 		get_tree().create_timer(0.8, false).timeout.connect(_close)
 	else:
 		msg = "Code faux"
 		msg_col = Color(1.0, 0.3, 0.25)
-		Sfx.ui("beep", -2.0, 0.5)
+		Sfx.ui("refus", -2.0)
 		digits = [0, 0, 0, 0]
 		cur = 0
 
@@ -56,12 +56,12 @@ func _close() -> void:
 func _type(d: int) -> void:
 	digits[cur] = d
 	cur = mini(cur + 1, 3)
-	Sfx.ui("beep", -12.0, 1.0 + d * 0.05)
+	Sfx.ui("clic", -3.0, 0.9)
 
 func _step(dd: int, dc: int) -> void:
 	if dd != 0: digits[cur] = (digits[cur] + dd + 10) % 10
 	if dc != 0: cur = clampi(cur + dc, 0, 3)
-	Sfx.ui("beep", -14.0, 1.2)
+	Sfx.ui("clic", -7.0)
 
 func _input(e: InputEvent) -> void:
 	if not visible or locked: return

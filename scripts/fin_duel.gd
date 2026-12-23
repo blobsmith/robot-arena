@@ -21,7 +21,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Input.stop_joy_vibration(0)
-	Sfx.ui("beep", -2.0, 1.6 if duel.gagne else 0.6)
+	Sfx.ui("reussite", 0.0, 1.0 if duel.gagne else 0.8)
 
 func _process(dt: float) -> void:
 	t += dt
@@ -36,13 +36,13 @@ func _process(dt: float) -> void:
 func _choix(i: int) -> void:
 	if i == sel: return
 	sel = i
-	Sfx.ui("beep", -12.0, 1.2)
+	Sfx.ui("clic", -5.0)
 
 func _ok() -> void:
 	if t < 0.8: return      # l appui du combat ne doit pas valider
 	if sel == 0 and Net.client(): return      # c est celui qui a créé la partie qui relance
 	_done = true
-	Sfx.ui("beep", -6.0, 1.5)
+	Sfx.ui("valide", -4.0)
 	if sel == 0: rejouer.emit()
 	else: to_menu.emit()
 

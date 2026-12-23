@@ -492,7 +492,7 @@ func _process(dt: float) -> void:
 	if not knows_a and player.alive and pp.distance_to(rover_pt) < 7.5:
 		knows_a = true
 		announce("Code du coffre : " + code_a + " — prends le rover pour aller au laboratoire")
-		Sfx.ui("beep", -6.0, 1.6)
+		Sfx.ui("signal", -3.0)
 	# la boîte (invisible) suit celui qui la porte et tombe s il est détruit
 	if carrier:
 		if not carrier.alive or not is_instance_valid(carrier):

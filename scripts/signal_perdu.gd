@@ -93,7 +93,7 @@ func _process(dt: float) -> void:
 	elif not visible and _son.playing: _son.stop()
 	_son.volume_db = linear_to_db(clampf(force * force * 0.35, 0.001, 0.6))
 	var s := ceili(restes[player]) if restes.has(player) else 0
-	if s != _bip and s > 0: Sfx.ui("alarm" if s <= 3 else "beep", -8.0, 1.0)
+	if s != _bip and s > 0: Sfx.ui("alarm" if s <= 3 else "battement", -6.0, 1.0)
 	_bip = s
 
 func _dessine() -> void:

@@ -82,7 +82,7 @@ func collect(f: Fighter) -> void:
 		return
 	var old = f.take_weapon(item)
 	Net.dit("pris", [self, f, item, old])
-	Sfx.at("reload", global_position + Vector3.UP, -4.0, 1.3, 4.0)
+	Sfx.at("prise", global_position + Vector3.UP, 0.0, 1.0, 5.0)
 	if old == null:
 		queue_free()
 		return

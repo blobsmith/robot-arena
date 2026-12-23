@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cf84wjxrqk0em"
-path="res://.godot/imported/beep.wav-8490f8c7ce006235599b4891af540849.sample"
+uid="uid://dtuqh3f3cpoof"
+path="res://.godot/imported/refus.wav-7009e83716dac7fc932970361f839a13.sample"
 
 [deps]
 
-source_file="res://assets/sons/beep.wav"
-dest_files=["res://.godot/imported/beep.wav-8490f8c7ce006235599b4891af540849.sample"]
+source_file="res://assets/sons/refus.wav"
+dest_files=["res://.godot/imported/refus.wav-7009e83716dac7fc932970361f839a13.sample"]
 
 [params]
 

@@ -185,24 +185,24 @@ func _move(d: int) -> void:
 	var n := clampi(msel + d, 0, MODES.size() - 1)
 	if n != msel:
 		msel = n
-		Sfx.ui("beep", -10.0, 1.2 + msel * 0.15)
+		Sfx.ui("clic", -4.0)
 
 func _diff(i: int) -> void:
 	if i == sel: return
 	sel = i
-	Sfx.ui("beep", -10.0, 1.2 + sel * 0.15)
+	Sfx.ui("clic", -4.0)
 
 func _but(b: int) -> void:
 	if msel != 1 or b == bsel: return
 	bsel = b
-	Sfx.ui("beep", -10.0, 1.3)
+	Sfx.ui("clic", -4.0)
 
 func _but_suivant() -> void:
 	_but(Settings.BUTS[(Settings.BUTS.find(bsel) + 1) % Settings.BUTS.size()])
 
 func _perso(d: int) -> void:
 	psel = posmod(psel + d, Perso.LIST.size())
-	Sfx.ui("beep", -10.0, 1.0 + psel * 0.1)
+	Sfx.ui("clic", -3.0, 0.85)
 	_show_perso()
 
 # appliqué tout de suite
@@ -210,7 +210,7 @@ func _qual(q: int) -> void:
 	if q == qsel or q < 0 or q > 2: return
 	qsel = q
 	Settings.set_quality(q)
-	Sfx.ui("beep", -10.0, 1.1 + q * 0.15)
+	Sfx.ui("clic", -4.0)
 
 func _garde() -> void:
 	Settings.set_difficulty(sel)
@@ -219,7 +219,7 @@ func _garde() -> void:
 
 func _ligne() -> void:
 	_garde()
-	Sfx.ui("beep", -6.0, 1.4)
+	Sfx.ui("valide", -4.0)
 	en_ligne.emit()
 
 # caché pendant le menu en ligne
@@ -232,7 +232,7 @@ func actif(oui: bool) -> void:
 
 func _go() -> void:
 	_garde()
-	Sfx.ui("beep", -4.0, 1.6)
+	Sfx.ui("valide", -1.0, 0.9)
 	started.emit()
 
 func _input(e: InputEvent) -> void:

@@ -224,7 +224,7 @@ func mount(p: Player) -> void:
 	p.pitch = clampf(p.pitch, -0.35, 0.1)
 	_vue = p.yaw
 	_regard = 1.0
-	Sfx.at("beep", global_position + Vector3.UP, -4.0, 1.3, 5.0)
+	Sfx.at("valide", global_position + Vector3.UP, -2.0, 1.0, 6.0)
 	var eg = get_tree().get_first_node_in_group("endgame")
 	if eg and not _deja and eg.has_method("announce"):
 		_deja = true

@@ -258,7 +258,7 @@ func absorb(p: Vector3, dmg: float) -> void:
 	_eclat = maxf(_eclat, 0.4)
 	_mat.set_shader_parameter("coup", l)
 	Fx.spark(p, (global_transform.basis * (l if forme == MUR else Vector3.UP)).normalized(), _lampe.light_color.lightened(0.3))
-	Sfx.at("dome_hit", p, -1.0, 1.15, 10.0)
+	Sfx.at("dome_hit", p, -1.0, 1.0, 10.0)
 	if porteur is Player: (porteur as Player)._rumble(0.3, 0.2, 0.06)
 	if Net.client(): return      # l hôte décide de ce qui se détache (trou)
 	var cs: PackedVector3Array = _fabrique(forme)[1]

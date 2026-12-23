@@ -61,7 +61,7 @@ func hit(target: Node3D, dmg: int, head: bool) -> void:
 	hm_t = 0.3 if mort else 0.16
 	hm_head = head
 	hm_kill = mort
-	Sfx.ui("hitmarker", -8.0, 1.4 if head else 1.0)
+	Sfx.ui("hitmarker", -5.0 if head else -8.0, 0.75 if head else 1.0)
 	var bl: bool = target.get("sh") != null and int(target.get("sh")) > 0
 	var p := target.global_position + Vector3(0, float(target.get("h") if target.get("h") != null else 1.0) + 0.35, 0)
 	# une rafale sur la même cible s additionne dans un seul chiffre

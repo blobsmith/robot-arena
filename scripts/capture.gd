@@ -147,7 +147,7 @@ func _drapeau(d: Drapeau, dt: float) -> void:
 				if d.etat == Drapeau.SOL:      # touché par son propre camp : il rentre aussitôt
 					d.rentre()
 					_dis("Ton drapeau est repris" if d.camp == NOUS else "Les adversaires ont repris leur drapeau")
-					Sfx.ui("beep", -6.0, 1.3 if d.camp == NOUS else 0.8)
+					Sfx.ui("signal", -4.0, 1.0 if d.camp == NOUS else 0.8)
 					print("DRAPEAU repris camp ", d.camp)
 					return
 
@@ -159,7 +159,7 @@ func _vole(d: Drapeau, f: Fighter) -> void:
 		player._rumble(0.5, 0.5, 0.25)
 	elif f.team == NOUS: _dis(f.fname + " a volé le drapeau adverse : escorte-le")
 	else: _dis("Ton drapeau est volé : détruis " + f.fname)
-	Sfx.ui("beep", -4.0, 1.5 if f.team == NOUS else 0.7)
+	Sfx.ui("signal", -2.0, 1.0 if f.team == NOUS else 0.75)
 	print("DRAPEAU vole par ", f.fname, " camp ", f.team)
 
 func _lache(d: Drapeau) -> void:
@@ -203,10 +203,10 @@ func _decompte(dt: float) -> void:
 	else:
 		_etat = "vide"
 		prise = maxf(0.0, prise - dt / PRISE)
-	if _etat == "dispute" and avant != "dispute" and tenant == NOUS: Sfx.ui("beep", -8.0, 0.7)
+	if _etat == "dispute" and avant != "dispute" and tenant == NOUS: Sfx.ui("refus", -5.0)
 	var s := ceili(compte)
 	if s != _bip:
-		if s <= 10 and s > 0: Sfx.ui("beep", -8.0, 1.0)
+		if s <= 10 and s > 0: Sfx.ui("battement", -4.0)
 		if s == 60 or s == 30: _dis("Décollage dans %d secondes" % s)
 	_bip = s
 	if compte <= 0.0: _decolle()
@@ -217,7 +217,7 @@ func _change(c: int) -> void:
 	for k: int in drapeaux:
 		if drapeaux[k].etat == Drapeau.PLANTE: drapeaux[k].teinte(couleur(c))
 	_dis("Zone prise ! Le décompte continue pour ton camp" if c == NOUS else "Les adversaires ont pris la zone")
-	Sfx.ui("alarm", -8.0, 1.2 if c == NOUS else 0.8)
+	Sfx.ui("alarm", -8.0, 1.0 if c == NOUS else 0.8)
 	print("ZONE prise camp ", c, " reste ", snappedf(compte, 0.1))
 
 func _decolle() -> void:

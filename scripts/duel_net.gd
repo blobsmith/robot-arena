@@ -364,7 +364,7 @@ func _raconte(e: Array) -> void:
 		"donne":
 			if player.alive:
 				player.take_weapon(e[2])
-				Sfx.at("reload", player.global_position + Vector3.UP, -4.0, 1.3, 4.0)
+				Sfx.at("prise", player.global_position + Vector3.UP, 0.0, 1.0, 5.0)
 		"porte":
 			if e[2] >= 0 and e[2] < portes.size(): (portes[e[2]] as SlideDoor).set_open(e[3])
 		"pousse": player.velocity += e[2]

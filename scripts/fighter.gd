@@ -437,7 +437,7 @@ func shoot(o: Vector3, d: Vector3, t_min := 0.0, ads := false) -> bool:
 		Net.dit("rayon", [self])
 		Sfx.at("beam_fire", mz, 4.0, 1.08, 14.0)
 		return true
-	Sfx.at(snd, mz, 3.0 if it.t == "laser" else 0.0, 1.25 if it.t == "minigun" else (0.55 if it.t == "laser" else 1.0), 10.0)
+	Sfx.at(snd, mz, 3.0 if it.t == "laser" else 0.0, 1.08 if it.t == "minigun" else (0.8 if it.t == "laser" else 1.0), 10.0)
 	bloom = minf(1.6, bloom + (1.0 if (w.has("pel") or w.has("scope")) else 0.25))
 	for k in int(w.get("pel", 1)):
 		var dd := _jitter(d, sp)

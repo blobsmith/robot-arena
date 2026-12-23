@@ -94,7 +94,7 @@ func _process(dt: float) -> void:
 
 func effet(fi: Fighter) -> void:
 	var p := global_position
-	Sfx.at("reload", p + Vector3.UP * 0.5, -2.0, 1.6, 5.0)
+	Sfx.at("soin", p + Vector3.UP * 0.5, 0.0, 1.0, 5.0)
 	Fx.spark(p + Vector3.UP * 0.6, Vector3.UP, Color(0.3, 1.0, 0.5), 10)
 	if fi is Player:
 		var hud = get_tree().get_first_node_in_group("hud")

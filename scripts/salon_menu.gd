@@ -26,10 +26,10 @@ func _ready() -> void:
 func _change() -> void:
 	match Net.etat:
 		"salon":
-			if page != "salon": Sfx.ui("beep", -6.0, 1.5)
+			if page != "salon": Sfx.ui("valide", -4.0)
 			page = "salon"
 		"":
-			if page != "choix": Sfx.ui("beep", -8.0, 0.6)
+			if page != "choix": Sfx.ui("refus", -6.0)
 			page = "choix"
 
 func _process(dt: float) -> void:
@@ -50,7 +50,7 @@ func _haut(d: int) -> void:
 		sel = n
 	elif page == "code": lettres[pos] = LETTRES[posmod(LETTRES.find(lettres[pos]) + d, LETTRES.length())]
 	else: return
-	Sfx.ui("beep", -12.0, 1.2)
+	Sfx.ui("clic", -5.0)
 
 func _cote(d: int) -> void:
 	if page == "code": pos = clampi(pos + d, 0, 3)
@@ -58,21 +58,21 @@ func _cote(d: int) -> void:
 func _ok() -> void:
 	match page:
 		"choix":
-			Sfx.ui("beep", -8.0, 1.4)
+			Sfx.ui("valide", -5.0)
 			Net.avis = ""
 			if sel == 0:
 				page = "attente"
 				Net.ouvre()
 			else: page = "code"
 		"code":
-			Sfx.ui("beep", -8.0, 1.4)
+			Sfx.ui("valide", -5.0)
 			page = "attente"
 			Net.ouvre(lettres)
 		"salon":
 			if Net.hote and Net.joueurs.size() > 1: Net.lance()
 
 func _retour() -> void:
-	Sfx.ui("beep", -10.0, 0.8)
+	Sfx.ui("clic", -3.0, 0.8)
 	Net.avis = ""
 	if page == "choix":
 		retour.emit()
@@ -82,7 +82,7 @@ func _retour() -> void:
 
 func _camp() -> void:
 	if page != "salon": return
-	Sfx.ui("beep", -10.0, 1.3)
+	Sfx.ui("clic", -3.0, 0.9)
 	Net.change_camp(Net.moi)
 
 func _tape(s: String) -> void:
@@ -131,7 +131,7 @@ func _input(e: InputEvent) -> void:
 				"retour": _retour()
 				"copie":
 					DisplayServer.clipboard_set(Net.code)
-					Sfx.ui("beep", -10.0, 1.5)
+					Sfx.ui("clic", -3.0, 0.9)
 			return
 
 # ---------------- dessin

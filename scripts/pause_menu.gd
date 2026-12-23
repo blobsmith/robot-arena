@@ -47,14 +47,14 @@ func _process(dt: float) -> void:
 func _move(d: int) -> void:
 	sel = posmod(sel + d, ITEMS.size())
 	armed = -1
-	Sfx.ui("beep", -12.0, 1.2)
+	Sfx.ui("clic", -5.0)
 
 # règle la ligne choisie (effet immédiat)
 func _change(d: int) -> void:
 	if sel == 1: Settings.set_difficulty(posmod(Settings.difficulty + d, 3))
 	elif sel == 2: Settings.set_quality(posmod(Settings.quality + d, 3))
 	else: return
-	Sfx.ui("beep", -10.0, 1.4)
+	Sfx.ui("clic", -3.0, 0.9)
 
 func _ok() -> void:
 	match sel:
@@ -63,7 +63,7 @@ func _ok() -> void:
 		_:
 			if armed != sel:
 				armed = sel
-				Sfx.ui("beep", -10.0, 0.8)
+				Sfx.ui("refus", -6.0)
 				return
 			_done = true
 			if sel == 3: to_menu.emit()
@@ -71,7 +71,7 @@ func _ok() -> void:
 
 func _resume() -> void:
 	_done = true
-	Sfx.ui("beep", -8.0, 1.5)
+	Sfx.ui("valide", -5.0)
 	resumed.emit()
 
 func _input(e: InputEvent) -> void:

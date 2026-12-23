@@ -122,7 +122,7 @@ func _refaire() -> void:
 func _process(dt: float) -> void:
 	if montre and _t < 1.6:
 		for i in 4:
-			if _t <= 0.4 + i * 0.3 and _t + dt > 0.4 + i * 0.3: Sfx.ui("beep", -14.0, 1.2 + i * 0.15)
+			if _t <= 0.4 + i * 0.3 and _t + dt > 0.4 + i * 0.3: Sfx.ui("clic", -5.0, 0.9)
 		_t += dt
 		_refaire()
 	_ouv = move_toward(_ouv, 1.0 if allume else 0.0, dt * 3.0)

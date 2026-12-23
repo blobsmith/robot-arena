@@ -127,7 +127,7 @@ func _process(dt: float) -> void:
 		busy = 0.3
 		if fi is Player:
 			(fi as Player).charging_t = 0.2
-			if fi.sh >= fi.shield_max(): Sfx.ui("beep", -8.0, 1.5)
+			if fi.sh >= fi.shield_max(): Sfx.ui("valide", -4.0)
 	# animation : plus rapide et plus lumineux pendant une recharge
 	var k := 1.0 if busy > 0.0 else 0.0
 	for i in rings.size():

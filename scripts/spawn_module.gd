@@ -144,7 +144,7 @@ func _physics_process(dt: float) -> void:
 	open_t -= dt
 	if open_t >= 0.0: return
 	is_open = true
-	Sfx.at("beep", global_transform * (G.voyant as Vector3), -2.0, 1.0, 5.0)
+	Sfx.at("signal", global_transform * (G.voyant as Vector3), -2.0, 1.0, 5.0)
 	for d: SlideDoor in [door, door2]:
 		if d == null: continue
 		d.locked = false
@@ -175,4 +175,4 @@ func _silo(dt: float) -> void:
 			_fond.erase(f)
 			f.global_position = to_global(Vector3(0, 0.5, 9.0))
 			f.velocity = Vector3.ZERO
-			Sfx.at("beep", f.global_position, -4.0, 1.3, 5.0)
+			Sfx.at("signal", f.global_position, -4.0, 1.0, 5.0)

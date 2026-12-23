@@ -435,7 +435,7 @@ func _debloque(v: Vector2, dt: float) -> void:
 		velocity = Vector3.ZERO
 		surs.resize(i)
 		ancre = Vector3.INF
-		Sfx.at("beep", global_position, -4.0, 1.3, 5.0)
+		Sfx.at("signal", global_position, -4.0, 1.0, 5.0)
 		return
 
 # une arme vide se recharge toute seule, sans attendre qu on tire ; celle qui est rangée aussi
@@ -478,7 +478,7 @@ func _montre() -> void:
 
 func _no_fuel() -> void:
 	fuel_deny = 0.8
-	Sfx.at("beep", global_position, -6.0, 0.55)
+	Sfx.at("refus", global_position, -4.0)
 
 func _wall_ray(o: Vector3, d: Vector3, dist: float) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(o, o + d * dist, 1, [get_rid()])
