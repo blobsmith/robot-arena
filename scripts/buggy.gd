@@ -315,14 +315,21 @@ func _physics_process(dt: float) -> void:
 	velocity.x = glisse.x
 	velocity.z = glisse.y
 	velocity.y -= GRAV * dt
+	var elan := Vector3(velocity.x, 0, velocity.z)
+	var marche := false
+	_marche_t -= dt
 	move_and_slide()
+	if au_sol and is_on_wall() and elan.length() > 0.3 and _monte_marche(elan * dt):
+		marche = true
+		velocity.x = elan.x
+		velocity.z = elan.z
 	rotation.y = heading
 	glace = false
 	for i in get_slide_collision_count():
 		var o := get_slide_collision(i).get_collider()
 		if o is Node and (o as Node).is_in_group("ice"): glace = true
 	var rv := Vector2(get_real_velocity().x, get_real_velocity().z)
-	if is_on_wall(): _heurte(rv, f)
+	if is_on_wall() and not marche: _heurte(rv, f)
 	_percute(f)
 	_pose(dt, rv.length())
 	if rider:
@@ -336,6 +343,25 @@ func _physics_process(dt: float) -> void:
 		rider.velocity = Vector3.ZERO
 	_cap = heading
 	_hors_limite(dt)
+
+# rebord bas (dalle, trottoir) : les grandes roues le montent. La caisse, elle, rattrape la marche en douceur (voir _pose)
+const MARCHE := 0.6
+var _marche_t := 0.0      # une seule marche à la fois : il ne grimpe pas sur un tas de caisses
+func _monte_marche(pas: Vector3) -> bool:
+	var g := global_transform
+	var av := pas.normalized() * maxf(pas.length(), 0.12)
+	# il faut un vrai plancher derrière le rebord : ni escalier, ni caisse isolée
+	var devant := _ground(g * Vector3(0, 0, 2.4 * signf(spd if spd != 0.0 else 1.0))) - g.origin.y
+	if devant < 0.05 or devant > MARCHE + 0.15: return false
+	if _marche_t > 0.0: return false
+	for h: float in [0.25, 0.5, MARCHE]:
+		var haut := g.translated(Vector3.UP * h)
+		if test_move(g, Vector3.UP * h) or test_move(haut, av): continue
+		global_position += av + Vector3.UP * h
+		body.position.y -= h
+		_marche_t = 0.4
+		return true
+	return false
 
 # choc contre un mur ou un gros rocher : la vitesse tombe à ce qu il en reste vraiment
 func _heurte(rv: Vector2, f: Vector2) -> void:
@@ -351,6 +377,15 @@ func _heurte(rv: Vector2, f: Vector2) -> void:
 		if rider:
 			rider._rumble(0.7, 0.8, 0.2)
 			rider.cam_kick += 0.05
+		# foncer dans un Bastion : la tôle souffre des deux côtés
+		for i in get_slide_collision_count():
+			var o := get_slide_collision(i).get_collider()
+			if not o is Turret.Membre or Time.get_ticks_msec() < int(_touches.get(o, 0)): continue
+			_touches[o] = Time.get_ticks_msec() + 900
+			(o as Turret.Membre).hurt(int(perdu * 4.0), rider)
+			if rider: rider.hit_landed.emit((o as Turret.Membre).maitre, int(perdu * 4.0), false)
+			take_damage(perdu * 3.0)
+			return
 
 # un robot sur le passage est renversé
 func _percute(f: Vector2) -> void:

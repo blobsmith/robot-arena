@@ -4,7 +4,7 @@ Battle royale de robots sur Mars, fait avec **Godot 4.7.2**.
 
 Tu choisis ton perso et la difficulté, tu sors de l'usine de robots, d'un silo, d'une capsule ou d'un hangar, puis tu dois trouver le code du coffre
 (sur le rover), ouvrir la chambre froide du laboratoire, rapporter la boîte et faire décoller la fusée avant les autres robots.
-Attention aux drones, aux tourelles et aux autres robots ! Et ne t'éloigne pas trop : l'image grésille, puis le signal se perd et ton robot s'éteint.
+Attention aux drones, aux Bastions (robots tourelles à quatre pattes) et aux autres robots ! Et ne t'éloigne pas trop : l'image grésille, puis le signal se perd et ton robot s'éteint.
 
 ## Lancer le jeu
 

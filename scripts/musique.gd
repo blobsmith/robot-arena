@@ -4,8 +4,8 @@ extends Node
 # Les deux couches avancent ensemble (fabriquées par assets/sons/source/ambiance.py). Le bus « Ambiance » les baisse derrière les tirs.
 # Le jeu en pause (menus) la met en pause aussi.
 
-const CALME := -5.0        # volume de la nappe (dB)
-const COMBAT := -4.0       # volume du pouls en plein combat
+const CALME := 1.0        # volume de la nappe (dB)
+const COMBAT := 1.0       # volume du pouls en plein combat
 const TIENT := 6.0         # secondes de combat après le dernier tir donné ou reçu
 
 var joueur: Player

@@ -698,11 +698,11 @@ func _trafic() -> void:      # quelques vaisseaux qui passent
 		_navettes.append(mi)
 
 # version légère : un point fixe du ciel, à deux kilomètres, presque à plat, avec ses feux
-const CIEL := Vector3(-0.62, 0.62, -0.74)
+const CIEL := Vector3(0.80, 0.62, -0.54)      # au-dessus du lac, face au Soleil, à l écart du pas de tir
 func placer_ciel() -> void:
 	position = CIEL.normalized() * 2050.0
 	# à plat pour qui la regarde du sol : horizontale à l image, on devine à peine le dessus
-	basis = Basis(Vector3.UP.cross(-CIEL).normalized(), 0.74) * Basis(Vector3.UP, 0.62) * Basis.from_scale(Vector3.ONE * 0.45)
+	basis = Basis(Vector3.UP.cross(-CIEL).normalized(), 0.74) * Basis(Vector3.UP, 0.62) * Basis.from_scale(Vector3.ONE * 0.30)
 	for p: Vector3 in [Vector3(-222, 50, -110), Vector3(-222, 50, 160), Vector3(22, 100, -160), QUAI + Vector3(0, 108, -52), Vector3(200, 20, 90)]:
 		var mi := MeshInstance3D.new()
 		var s := SphereMesh.new()

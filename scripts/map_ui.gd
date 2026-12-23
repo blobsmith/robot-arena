@@ -132,7 +132,7 @@ func _draw() -> void:
 	Ui.txt(self, Vector2(x, y), "Légende", 26, Ui.CLAIR, -1, true)
 	y += 34
 	var l := [["joueur", "Toi", Ui.CLAIR], ["losange", "Objectif", Ui.ORANGE], ["module", "Module de départ", Ui.CLAIR], ["ennemi", "Robot qui tire", Ui.ROUGE],
-		["tourelle", "Tourelle", Ui.ROUGE], ["drone", "Drone", Color(0.8, 0.5, 1.0)]]
+		["tourelle", "Bastion", Ui.ROUGE], ["drone", "Drone", Color(0.8, 0.5, 1.0)]]
 	if duel: l = [["joueur", "Toi", Ui.CLAIR], ["ennemi", "Allié", Ui.VERT], ["ennemi", "Adversaire qui tire", Ui.ROUGE],
 		["module", "Ton camp", Ui.VERT], ["module", "Camp adverse", Ui.ROUGE]]
 	if cold and Settings.has_night(): l.append(["refuge", "Refuge chaud", Ui.ORANGE])

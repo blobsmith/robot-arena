@@ -98,7 +98,7 @@ func _ready() -> void:
 	player.died.connect(_on_player_died)
 	Net.partie_recue.connect(_on_partie)
 	Net.perdu.connect(_on_perdu)
-	# tourelles de défense fixes
+	# Bastions : robots tourelles qui gardent un poste
 	if mars and not args.has("nobots") and not args.has("noturrets"):
 		for tp: Vector2 in TURRETS.slice(0, int(args.get("turrets", str(TURRETS.size())))):
 			var tu := Turret.new()
@@ -108,7 +108,7 @@ func _ready() -> void:
 				get_tree().create_timer(float(args["killturret"])).timeout.connect(func() -> void: tu.hurt(999, null))
 			tu.destroyed.connect(func(by: Fighter) -> void:
 				print("FEED ", (by.fname if by else "-"), " -> tourelle")
-				ui.add_feed("Tu as détruit une tourelle" if by == player else ((by.fname + " a détruit une tourelle") if by else "Une tourelle a explosé")))
+				ui.add_feed("Tu as détruit un Bastion" if by == player else ((by.fname + " a détruit un Bastion") if by else "Un Bastion a explosé")))
 	# drones de combat volants : chacun a sa station de recharge
 	if mars and not args.has("nobots") and not args.has("nodrones"):
 		for sp: Vector3 in STATIONS.slice(0, int(args.get("drones", str(STATIONS.size())))):
@@ -171,6 +171,7 @@ func _ready() -> void:
 		if args.has("bigmap"): mp.big = true   # test
 	add_child(layer)
 	add_child(Musique.new(player))
+	if mars: add_child(Chasse.new(player))
 	if mars: add_child(SignalPerdu.new(player, layer))
 	# fin de partie : code, boîte, fusée
 	if mars and not args.has("noend"):
@@ -475,7 +476,7 @@ func _feed(by: Fighter, v: Fighter) -> void:
 	elif v.last_cause == "signal":
 		ui.add_feed(who + (" as perdu le signal" if v == player else " a perdu le signal"))
 	elif v.last_cause == "tourelle":
-		ui.add_feed(who + (" as été abattu par une tourelle" if v == player else " a été abattu par une tourelle"))
+		ui.add_feed(who + (" as été abattu par un Bastion" if v == player else " a été abattu par un Bastion"))
 	elif v.last_cause == "drone":
 		ui.add_feed(who + (" as été abattu par un drone" if v == player else " a été abattu par un drone"))
 	elif v.last_cause == "météorite":
@@ -492,7 +493,7 @@ func _on_bot_died(by: Fighter, b) -> void:      # robot, ou joueur distant chez 
 
 func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
-	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par une tourelle" if player.last_cause == "tourelle" else ""))))
+	var why := (" par " + by.fname) if by and by != player else (" par le froid" if player.last_cause == "froid" else (" par une météorite" if player.last_cause == "météorite" else (" par un drone" if player.last_cause == "drone" else (" par un Bastion" if player.last_cause == "tourelle" else ""))))
 	ui.center_msg = ("Gelé" if player.last_cause == "froid" and not by else ("Signal perdu, robot éteint" if player.last_cause == "signal" and not by else "Détruit")) + why + " — réapparition dans " + ("%d secondes" % roundi(duel.retour) if duel else "un instant")
 	if Net.client(): return      # l hôte dira où et quand on réapparaît
 	await get_tree().create_timer(duel.retour if duel else 3.5, false).timeout

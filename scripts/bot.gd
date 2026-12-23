@@ -69,6 +69,7 @@ var dash_cd := 2.0
 var snipe_t := 0.0      # tireur : temps passé posté au même endroit
 var exit_pt := Vector3.INF   # sortie du module de départ (INF = pas de sortie en cours)
 var exit_wait := 0.0
+var chasse := 0.0       # a entendu un rover : il va lui couper la route pendant ce temps (voir Chasse)
 var duel: Duel = null   # mode élimination : va vers les adversaires au lieu de se promener
 var _repere := Vector3.ZERO   # modes à deux camps : où il était il y a 2 s, pour voir s il est coincé
 var _repere_t := 0.0
@@ -226,6 +227,7 @@ func _physics_process(dt: float) -> void:
 	mem -= dt
 	think -= dt
 	cap_t -= dt
+	chasse -= dt
 	if _butin_t < 0.0: _butin_t = minf(0.0, _butin_t + dt)
 	if duel: _degage(dt)
 	if think <= 0:
@@ -239,7 +241,7 @@ func _physics_process(dt: float) -> void:
 			var d := f.global_position.distance_to(global_position)
 			# difficulté : le joueur est repéré de moins loin, et peu de robots l attaquent à la fois
 			if f.humain and target != f:
-				if d > VIEW * Settings.diff(Settings.SPOT): continue
+				if d > VIEW * (1.0 if chasse > 0.0 else Settings.diff(Settings.SPOT)): continue
 				if Settings.on_player("fighters", self, f) >= int(Settings.diff(Settings.MAX_BOTS_ON_PLAYER)): continue
 			if f.has_flag: d *= 0.5           # le porteur du drapeau d abord
 			if d < bd and _los(eye, _aim_point(f)):
@@ -254,7 +256,7 @@ func _physics_process(dt: float) -> void:
 			vis = false
 			if mem <= 0: target = null
 		# sans ennemi en vue : va chercher la boîte au sol ou une arme s il lui reste une place
-		var goal := _loot_goal() if target == null and _butin_t >= 0.0 and not (duel and (cap_t > 1.0 or duel.sans_butin(self))) else Vector3.INF
+		var goal := _loot_goal() if target == null and chasse <= 0.0 and _butin_t >= 0.0 and not (duel and (cap_t > 1.0 or duel.sans_butin(self))) else Vector3.INF
 		if goal != Vector3.INF:
 			_butin_t += 0.45
 			if _butin_t > 7.0: _butin_t = -20.0
@@ -267,7 +269,7 @@ func _physics_process(dt: float) -> void:
 			var c := global_position + Vector3(randf_range(-25, 25), 0, randf_range(-25, 25)) if coince else duel.cap(self)
 			wx = clampf(c.x, -165, 165)
 			wz = clampf(c.z, -165, 165)
-		elif target == null and not duel and (Vector2(wx - global_position.x, wz - global_position.z).length() < 4 or stuck > 1.5):
+		elif target == null and not duel and chasse <= 0.0 and (Vector2(wx - global_position.x, wz - global_position.z).length() < 4 or stuck > 1.5):
 			stuck = 0.0
 			wx = clampf(global_position.x + randf_range(-45, 45), -165, 165)
 			wz = clampf(global_position.z + randf_range(-45, 45), -165, 165)
@@ -351,6 +353,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		crouch = false
 		var d := _vers(wx, wz)
+		if chasse > 0.0: sp *= 1.7
 		if d.length() > 0.1:
 			yaw = lerp_angle(yaw, atan2(d.x, d.y), minf(1.0, 4.0 * dt))
 			mv += d.normalized()

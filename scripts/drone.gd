@@ -8,6 +8,7 @@ signal destroyed(by: Fighter)
 
 const MAX_HP := 140
 const SPEED := 8.0
+const V_CHASSE := 34.0        # à la poursuite d un rover
 const ALT := 6.0              # altitude de patrouille au-dessus du sol
 const SIGHT := 46.0
 const LEASH := 75.0           # ne s éloigne pas plus de sa station
@@ -42,6 +43,7 @@ var yaw := 0.0
 var orbit_a := 0.0
 var strafe := 1.0
 var think_t := 0.0
+var chasse := 0.0             # poursuit un rover, même loin de sa station (voir Chasse)
 var cd := 0.0
 var charge_t := 0.0
 var beam_t := 0.0
@@ -193,6 +195,9 @@ func _pick_wp() -> void:
 
 func _think() -> void:
 	if state == DOCK or state == RETURN or state == DEAD: return
+	if chasse > 0.0 and target and target.alive:
+		state = ATTACK
+		return
 	var best: Fighter = null
 	var bd := SIGHT
 	for f in get_tree().get_nodes_in_group("fighters"):
@@ -464,6 +469,7 @@ func _physics_process(dt: float) -> void:
 			visible = false
 		return
 	think_t -= dt
+	chasse -= dt
 	if think_t <= 0:
 		think_t = 0.35
 		_think()
@@ -480,7 +486,7 @@ func _physics_process(dt: float) -> void:
 			spd = 4.5
 			face = atan2(-(wp.x - global_position.x), -(wp.z - global_position.z))
 		ATTACK:
-			if not target or not target.alive or target.global_position.distance_to(_home()) > LEASH * 1.2:
+			if not target or not target.alive or (chasse <= 0.0 and target.global_position.distance_to(_home()) > LEASH * 1.2):
 				target = null
 				state = PATROL
 			else:
@@ -489,6 +495,10 @@ func _physics_process(dt: float) -> void:
 				if randf() < dt * 0.25: strafe = -strafe
 				des = tp + Vector3(cos(orbit_a) * ORBIT, 0, sin(orbit_a) * ORBIT)
 				des.y = maxf(_gy(des), tp.y) + 5.0 + sin(t * 0.7) * 1.2
+				if chasse > 0.0 and target is Player and (target as Player).riding:      # il suit l allure du rover et le devance un peu
+					des += (target as Player).riding.velocity * 0.6
+					spd = V_CHASSE
+					if global_position.distance_to(tp) > 45.0: des.y += 30.0      # il coupe par-dessus les bâtiments
 				var to := tp - global_position
 				face = atan2(-to.x, -to.z)
 				# tirs en rafales, canons alternés
