@@ -21,13 +21,16 @@ static var _faits := {}
 static var _mats := {}
 var _tr := {}                # matière -> triangles
 var _mir := false            # ajoute aussi la pièce symétrique
+var _part := ""              # notre chasseur au hangar, en trois morceaux : coque (cockpit ouvert), verriere, pilote
 
 static func maillage(genre: String) -> ArrayMesh:
 	if not _faits.has(genre):
 		var b := ChasseurModele.new()
-		if genre == "nous": b._nous()
+		if genre.begins_with("nous"):
+			b._part = genre.trim_prefix("nous_") if genre != "nous" else ""
+			b._nous()
 		else: b._ennemi(genre)
-		_faits[genre] = b._finit(genre == "nous")
+		_faits[genre] = b._finit(genre.begins_with("nous"))
 	return _faits[genre]
 
 # ------------------------------------------------------------ matières
@@ -82,6 +85,11 @@ static func mat(k: String, nous: bool) -> Material:
 		"lueur": m = _lampe(Color(0.35, 0.75, 1.0) if nous else Color(1.0, 0.05, 0.015), 2.0)
 	_mats[cle] = m
 	return m
+
+# réacteurs coupés (hangar) ou allumés
+static func feux(mi: MeshInstance3D, oui: bool) -> void:
+	for i in mi.mesh.get_surface_count():
+		if mi.mesh.surface_get_material(i) == mat("feu", true): mi.set_surface_override_material(i, null if oui else mat("trou", true))
 
 # ------------------------------------------------------------ triangles, tournés vers l extérieur (loin de c)
 func _t(k: String, a: Vector3, b: Vector3, c: Vector3, dedans: Vector3) -> void:
@@ -319,14 +327,13 @@ func _canon(c: Vector3, z0: float, z1: float, r: float) -> void:      # z0 : bou
 		for q: float in [0.035, 0.085]: _bloc("trou", fb + Vector3(cos(a), sin(a), 0) * r * 0.70 + Vector3.FORWARD * L * q, Vector3(r * 0.12, r * 0.24, L * 0.033), Vector3(0, 0, a), 0.01)
 
 # ------------------------------------------------------------ notre chasseur
+const CHARNIERE := Vector3(0, 1.04, -0.75)      # la verrière bascule autour de son bord arrière
 func _nous() -> void:
-	_corps("coque", [[-6.72, 0, 0, _fus(0.66, 0.44, 0.44, -0.60, -0.34, -0.06, 0.14)], [-5.6, 0, 0, _fus(0.90, 0.54, 0.58, -0.76, -0.34, 0.08, 0.36)],
-		[-4.4, 0, 0, _fus(1.12, 0.66, 0.72, -0.88, -0.34, 0.20, 0.60)], [-2.8, 0, 0, _fus(1.36, 0.86, 0.84, -1.0, -0.36, 0.30, 0.86)],
-		[-1.0, 0, 0, _fus(1.48, 0.90, 0.92, -1.06, -0.40, 0.40, 1.05)], [1.6, 0, 0, _fus(1.42, 0.82, 0.90, -1.06, -0.45, 0.45, 1.12)],
-		[4.0, 0, 0, _fus(1.10, 0.66, 0.74, -0.92, -0.45, 0.45, 0.98)], [5.4, 0, 0, _fus(0.82, 0.56, 0.58, -0.72, -0.40, 0.35, 0.70)]], 0.10)
-	_corps("meca", [[-7.0, 0, -0.22, _rect(0.44, 0.24)], [-6.92, 0, -0.22, _rect(0.56, 0.32)], [-6.70, 0, -0.22, _rect(0.62, 0.36)]], 0.12)      # bout du nez
-	_bloc("trou", Vector3(0, -0.22, -7.0), Vector3(0.62, 0.24, 0.06))
-	# verrière : bord, vitres, montants, pilote
+	if _part in ["", "verriere"]: _verriere()
+	if _part in ["", "pilote"]: _pilote()
+	if _part in ["", "coque"]: _avion()
+
+func _verriere() -> void:      # bord, vitres, montants
 	var vz := [[-4.75, 0.50, 0.50, 0.06], [-3.75, 0.68, 0.66, 0.52], [-2.75, 0.78, 0.84, 0.80], [-1.85, 0.78, 0.96, 0.84], [-0.75, 0.62, 1.04, 0.52]]
 	var ve := []
 	for v: Array in vz: ve.append([v[0], 0, v[2], [Vector2(-v[1], -0.10), Vector2(v[1], -0.10), Vector2(v[1] * 0.92, v[3] * 0.42), Vector2(v[1] * 0.48, v[3]), Vector2(-v[1] * 0.48, v[3]), Vector2(-v[1] * 0.92, v[3] * 0.42)]])
@@ -338,10 +345,21 @@ func _nous() -> void:
 			_tuyau("coque", l, 0.045)
 	for v: Array in vz:
 		_tuyau("coque", [Vector3(v[1], v[2] - 0.05, v[0]), Vector3(v[1] * 0.93, v[2] + v[3] * 0.43, v[0]), Vector3(v[1] * 0.49, v[2] + v[3] * 1.01, v[0]), Vector3(-v[1] * 0.49, v[2] + v[3] * 1.01, v[0]), Vector3(-v[1] * 0.93, v[2] + v[3] * 0.43, v[0]), Vector3(-v[1], v[2] - 0.05, v[0])], 0.05)
-	_bloc("meca", Vector3(0, 0.98, -1.75), Vector3(0.62, 0.95, 0.22), Vector3(-0.25, 0, 0))
+
+func _pilote() -> void:
 	_bloc("canon", Vector3(0, 1.28, -2.15), Vector3(0.42, 0.40, 0.42), Vector3.ZERO, 0.12)
 	_bloc("lueur", Vector3(0, 1.30, -2.37), Vector3(0.30, 0.06, 0.03), Vector3.ZERO, 0.01)
 	_bloc("canon", Vector3(0, 0.90, -2.15), Vector3(0.78, 0.45, 0.5), Vector3.ZERO, 0.12)
+
+func _avion() -> void:
+	_corps("coque", [[-6.72, 0, 0, _fus(0.66, 0.44, 0.44, -0.60, -0.34, -0.06, 0.14)], [-5.6, 0, 0, _fus(0.90, 0.54, 0.58, -0.76, -0.34, 0.08, 0.36)],
+		[-4.4, 0, 0, _fus(1.12, 0.66, 0.72, -0.88, -0.34, 0.20, 0.60)], [-2.8, 0, 0, _fus(1.36, 0.86, 0.84, -1.0, -0.36, 0.30, 0.86)],
+		[-1.0, 0, 0, _fus(1.48, 0.90, 0.92, -1.06, -0.40, 0.40, 1.05)], [1.6, 0, 0, _fus(1.42, 0.82, 0.90, -1.06, -0.45, 0.45, 1.12)],
+		[4.0, 0, 0, _fus(1.10, 0.66, 0.74, -0.92, -0.45, 0.45, 0.98)], [5.4, 0, 0, _fus(0.82, 0.56, 0.58, -0.72, -0.40, 0.35, 0.70)]], 0.10)
+	_corps("meca", [[-7.0, 0, -0.22, _rect(0.44, 0.24)], [-6.92, 0, -0.22, _rect(0.56, 0.32)], [-6.70, 0, -0.22, _rect(0.62, 0.36)]], 0.12)      # bout du nez
+	_bloc("trou", Vector3(0, -0.22, -7.0), Vector3(0.62, 0.24, 0.06))
+	# siège et pupitre
+	_bloc("meca", Vector3(0, 0.98, -1.75), Vector3(0.62, 0.95, 0.22), Vector3(-0.25, 0, 0))
 	_bloc("meca", Vector3(0, 0.80, -3.45), Vector3(0.80, 0.26, 0.5), Vector3(0.4, 0, 0))
 	_bloc("lueur", Vector3(0, 0.95, -3.28), Vector3(0.46, 0.03, 0.12), Vector3(0.5, 0, 0), 0.01)
 	# dos : bosse derrière la verrière puis mécanique à nu

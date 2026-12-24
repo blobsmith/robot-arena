@@ -16,7 +16,7 @@ const INFO := [
 	"Plus de dégâts, robots précis, nuit glaciale et météorites",
 ]
 const MISSIONS := [["Lune", "Fais décoller la fusée"], ["Station", "Reprends la station orbitale"],
-	["Vol", "Essai : pilote un chasseur"]]
+	["Vol", "Décolle en chasseur"]]
 const MODES := [["Mission", ""], ["Élimination", "4 contre 4, le premier camp au but gagne"],
 	["Drapeau", "Vole le drapeau, plante-le à la navette, tiens la zone"]]
 

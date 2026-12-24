@@ -1,8 +1,8 @@
 class_name Vol
 extends Node3D
-# Essai de vol (scenes/vol.tscn) : on quitte la station en chasseur, on traverse le champ d astéroïdes, puis trois vagues
-# de chasseurs rouges. Vaisseaux : VolJoueur, VolEnnemi. Rochers : ChampAsteroides. Écran : HudVol.
-# Tests : --shot=image.png --secs=N, --vague=1|2|3 pour commencer à une vague.
+# Mission 3 (scenes/vol.tscn) : on décolle du hangar de la station (Decollage), on traverse le champ d astéroïdes, puis trois
+# vagues de chasseurs rouges. Vaisseaux : VolJoueur, VolEnnemi. Rochers : ChampAsteroides. Écran : HudVol.
+# Tests : --shot=image.png --secs=N, --vague=1|2|3 pour commencer à une vague, --direct sans le décollage.
 
 const DEPART := Vector3(60, 90, -520)
 const MILIEU := Vector3(0, 40, -2700)       # centre de la zone de vol
@@ -19,6 +19,9 @@ var balles: VolBalles
 var station: StationOrbitale
 var geante: Geante
 var hud: HudVol
+var hangar: HangarVol
+var depart: Decollage            # tant qu on n a pas les commandes
+var _poussiere_mi: MultiMeshInstance3D
 var cam: Camera3D
 var env: Environment
 var layer: CanvasLayer
@@ -38,6 +41,7 @@ var _tireurs := {}
 var _musique := AudioStreamSynchronized.new()
 var _combat := 0.0
 var _sun := Vector3.ZERO
+var soleil: DirectionalLight3D
 
 func _ready() -> void:
 	get_tree().paused = false
@@ -68,7 +72,14 @@ func _ready() -> void:
 	_ecran()
 	_son()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	hud.annonce("Rejoins le champ d'astéroïdes", "Suis le repère orange")
+	if args.has("vague") or args.has("direct"): hangar.eteint()
+	else:
+		depart = Decollage.new(self, hangar)
+		hud.visible = false
+		_poussiere_mi.visible = false
+		depart.parti.connect(_aux_commandes)
+		add_child(depart)
+	if depart == null: hud.annonce("Rejoins le champ d'astéroïdes", "Suis le repère orange")
 	if args.has("vague"):
 		joueur.revient(Transform3D(Basis.IDENTITY, repere))
 		vague = int(args["vague"]) - 2
@@ -80,6 +91,7 @@ func _decor() -> void:
 	env = d.env
 	_sun = Arrimage.SOLEIL.normalized()
 	var sun: DirectionalLight3D = d.sun
+	soleil = sun
 	sun.look_at_from_position(_sun, Vector3.ZERO, Vector3.UP)
 	sun.light_energy = 3.2
 	sun.light_color = Color("fff6ea")
@@ -121,6 +133,9 @@ func _decor() -> void:
 	station.batir()
 	add_child(station)
 	station.solidifie(Vector3.ZERO, 500.0)
+	hangar = HangarVol.new()
+	hangar.position = HangarVol.ICI
+	add_child(hangar)
 	geante = Geante.new()
 	add_child(geante)
 	geante.placer(Vector3(0.10, 0.20, -1.0), _sun, -0.30, 14000.0)
@@ -140,6 +155,13 @@ func _decor() -> void:
 	mi.custom_aabb = AABB(Vector3.ONE * -20000, Vector3.ONE * 40000)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_poussiere_mi = mi
+
+func _aux_commandes() -> void:
+	depart = null
+	hud.visible = true
+	_poussiere_mi.visible = true
+	hud.annonce("Rejoins le champ d'astéroïdes", "Suis le repère orange")
 
 func _ecran() -> void:
 	layer = CanvasLayer.new()
@@ -174,7 +196,7 @@ func _son() -> void:
 
 # ------------------------------------------------------------ déroulement
 func _physics_process(dt: float) -> void:
-	if _fini: return
+	if _fini or depart: return
 	if joueur.vivant: temps += dt
 	if vague == -1 and joueur.global_position.distance_to(repere) < 260.0: _vague_suivante()
 	elif vague >= 0 and vague < VAGUES.size() and ennemis.is_empty() and _entre <= 0.0 and joueur.vivant:
@@ -353,6 +375,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		l.queue_free()
 		layer.visible = true
 		joueur._tient = true
+		if depart: depart.lache = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_tree().paused = false)
 	m.to_menu.connect(_au_menu)

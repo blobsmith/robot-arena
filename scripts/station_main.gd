@@ -67,7 +67,7 @@ func _fin() -> void:
 	_hide_ui(layer)
 	var m := FinStation.new()
 	layer.add_child(m)
-	m.rejouer.connect(func() -> void:
-		get_tree().paused = false
-		get_tree().reload_current_scene())
+	m.rejouer.connect(func() -> void:      # la mission 3 : on décolle du hangar de la station
+		Settings.set_mission(2)
+		_vers_station("res://scenes/vol.tscn", "Chasseur", "En route vers le hangar"))
 	m.to_menu.connect(_au_menu)
