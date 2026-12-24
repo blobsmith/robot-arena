@@ -5,10 +5,14 @@ extends Vaisseau
 # Ils évitent les rochers… pas toujours à temps : on peut les y attirer.
 
 const TYPES := {
-	"lame": {"n": "Lame", "vit": 175.0, "tour": 1.15, "pv": 60.0, "cd": 0.22, "salve": 7, "deg": 7.0, "loin": 750.0},
-	"griffe": {"n": "Griffe", "vit": 145.0, "tour": 1.70, "pv": 84.0, "cd": 0.20, "salve": 6, "deg": 7.0, "loin": 600.0},
-	"delta": {"n": "Delta", "vit": 120.0, "tour": 0.85, "pv": 156.0, "cd": 0.42, "salve": 5, "deg": 14.0, "loin": 850.0}}
+	"lame": {"n": "Lame", "vit": 142.0, "tour": 1.15, "pv": 60.0, "cd": 0.22, "salve": 7, "deg": 7.0, "loin": 750.0},
+	"griffe": {"n": "Griffe", "vit": 124.0, "tour": 1.70, "pv": 84.0, "cd": 0.20, "salve": 6, "deg": 7.0, "loin": 600.0},
+	"delta": {"n": "Delta", "vit": 104.0, "tour": 0.85, "pv": 156.0, "cd": 0.42, "salve": 5, "deg": 14.0, "loin": 850.0}}
 const BALLE := 430.0
+# selon la difficulté : ils zigzaguent plus ou moins, et restent plus ou moins longtemps devant nous après une passe
+const ZIGZAG := [0.16, 0.30, 0.50]
+const OFFERT := [5.5, 4.5, 3.0]        # secondes
+const PRUDENT := [250.0, 200.0, 95.0]  # distance où ils cessent de foncer sur nous
 const TAILLE := 1.35          # un peu agrandis : en combat on les voit surtout de loin
 
 var def: Dictionary
@@ -18,6 +22,8 @@ var _but := Vector3.ZERO
 var _cd := 1.5
 var _salve := 0
 var _erreur := Vector3.ZERO
+var _decal := Vector3.ZERO     # place visée devant le joueur
+var sortie := 0.0             # secondes où il file tout droit : il sort du hangar du croiseur
 var _phase := randf() * TAU
 var _ecarte := Vector3.ZERO
 var _pense := randf() * 0.1
@@ -62,6 +68,13 @@ static func _halo() -> MeshInstance3D:
 
 func _physics_process(dt: float) -> void:
 	if not vivant: return
+	if sortie > 0.0:
+		sortie -= dt
+		gaz = 1.5
+		vit = lerpf(vit, def.vit, dt * 2.0)
+		vel = avant() * vit * (0.35 + 0.65 * smoothstep(1.7, 0.6, sortie))
+		global_position += vel * dt
+		return
 	var j := vol.joueur
 	_t -= dt
 	_cd -= dt
@@ -70,9 +83,10 @@ func _physics_process(dt: float) -> void:
 	# ---- que faire ?
 	match etat:
 		"attaque":
-			if d < 95.0 or not j.vivant or _t < -14.0: _degage(j)
+			if d < (Settings.diff(PRUDENT) if j.avant().dot(-vers) < 0.0 else 95.0) or not j.vivant or _t < -14.0: _degage(j)
 		"degage":
-			if _t <= 0.0 or global_position.distance_to(_but) < 90.0:
+			_but = j.global_position + j.global_basis * _decal      # il file devant nous : c est le moment de le prendre en chasse
+			if _t <= 0.0:
 				etat = "attaque"
 				_t = 0.0
 	var futur := j.global_position      # où viser : le tir part avec une partie de notre vitesse
@@ -81,7 +95,7 @@ func _physics_process(dt: float) -> void:
 	# poursuivi de près : il zigzague
 	var suivi := j.vivant and d < 650.0 and j.avant().angle_to(-vers) < 0.22
 	_phase += dt * (2.6 if suivi else 0.7)
-	veut = veut.normalized() + (global_basis.x * sin(_phase) + global_basis.y * cos(_phase * 0.8)) * (0.55 if suivi and etat != "attaque" else 0.05)
+	veut = veut.normalized() + (global_basis.x * sin(_phase) + global_basis.y * cos(_phase * 0.8)) * (Settings.diff(ZIGZAG) if suivi and etat != "attaque" else (0.20 if etat == "attaque" and d > 320.0 else 0.05))
 	# ---- rochers et copains
 	_pense -= dt
 	if _pense <= 0.0:
@@ -90,10 +104,12 @@ func _physics_process(dt: float) -> void:
 	veut += _ecarte
 	_tourne(veut.normalized(), dt)
 	var loin := d > 1100.0
-	vit = lerpf(vit, def.vit * (1.45 if loin else (clampf(j.vit / float(def.vit), 0.55, 1.0) if etat == "attaque" and d < 330.0 else 1.0)), 1.0 - exp(-dt * 1.4))
+	var devant := etat == "degage" and j.vivant and d < 700.0 and j.avant().angle_to(-vers) < 0.6 and avant().dot(j.avant()) > 0.3
+	vit = lerpf(vit, minf(def.vit, maxf(j.vit * (0.88 if d > 260.0 else 1.05), 75.0)) if devant else def.vit * (1.45 if loin else (clampf(j.vit / float(def.vit), 0.55, 1.0) if etat == "attaque" and d < 330.0 else 1.0)), 1.0 - exp(-dt * 1.4))
 	gaz = lerpf(gaz, 1.3 if loin or etat == "degage" else 0.75, 1.0 - exp(-dt * 3.0))
 	vel = vel.lerp(avant() * vit, 1.0 - exp(-dt * 2.6))
 	var fort := _avance(dt)
+	if vol.croiseur and fort == 0.0: fort = vol.croiseur.heurte(self) * 3.0
 	if fort > 30.0:
 		blesse(9999.0, null)
 		return
@@ -110,12 +126,22 @@ func _physics_process(dt: float) -> void:
 		tire(global_position + dir.normalized() * maxf(d, 60.0), BALLE, float(def.deg) * Settings.diff(Settings.DMG_TAKEN), 1.3 if genre == "delta" else 0.85)
 		Sfx.at("canon_rouge", global_position, 4.0 if genre == "delta" else 1.0, 0.75 if genre == "delta" else 1.0, 45.0)
 
+# le croiseur est perdu : il file droit devant, on ne le compte plus
+func fuit() -> void:
+	vol.ennemis.erase(self)
+	vivant = false
+	_son.stop()
+	var tw := create_tween().set_parallel()
+	tw.tween_property(self, "global_position", global_position + (avant() + Vector3.UP * 0.3) * 1900.0, 6.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "scale", Vector3.ONE * 0.01, 0.6).set_delay(5.4)
+	tw.chain().tween_callback(queue_free)
+
 func _degage(j: Vaisseau) -> void:
 	etat = "degage"
 	_salve = 0
-	_t = randf_range(2.6, 4.2)
-	var c := Vector3(randf_range(-1, 1), randf_range(-0.6, 0.7), randf_range(-1, 1)).normalized()
-	_but = j.global_position + (avant() * 0.8 + c).normalized() * randf_range(420.0, 640.0)
+	_t = Settings.diff(OFFERT) * randf_range(0.8, 1.25)
+	_decal = Vector3(randf_range(-150, 150), randf_range(-60, 90), randf_range(-650, -430))
+	_but = j.global_position + j.global_basis * _decal
 
 func _evite() -> Vector3:
 	var o := Vector3.ZERO
@@ -138,6 +164,7 @@ func _evite() -> Vector3:
 		if e == self or not e.vivant: continue
 		var w := global_position - e.global_position
 		if w.length() < 45.0: o += w.normalized() * 0.7
+	if vol.croiseur: o += vol.croiseur.ecarte(global_position, f, L)
 	# le bord du champ
 	var c := global_position - Vol.MILIEU
 	if c.length() > Vol.LIMITE * 0.92: o -= c.normalized() * 2.0

@@ -16,6 +16,7 @@ var _e: Array = []            # éclats : [genre, position, taille début, taill
 var _traits: MultiMesh
 var _halos: MultiMesh
 var _lampes: Array[OmniLight3D] = []
+var _lueurs: Array = []       # halos demandés pour cette image : [position, taille, couleur]
 
 func _ready() -> void:
 	BuildingSkin._make_noise()
@@ -60,6 +61,8 @@ func ajoute(p: Vector3, v: Vector3, deg: float, qui: Vaisseau, gros := 1.0) -> v
 	_l.append([p, v, 0.0, deg, qui, teinte(qui), gros])
 
 func vide() -> void: _l.clear()
+
+func lueur(p: Vector3, taille: float, col: Color) -> void: _lueurs.append([p, taille, col])
 
 # éclat : genre 0 halo, 1 éclair en étoile, 2 onde de choc ; porteur : il suit ce vaisseau (position dans son repère)
 func eclat(genre: int, p: Vector3, t0: float, t1: float, duree: float, force: float, col: Color, porteur: Node3D = null) -> void:
@@ -112,6 +115,14 @@ func _heurte(b: Array, a: Vector3, z: Vector3) -> bool:
 		v.blesse(b[3], b[4] if is_instance_valid(b[4]) else null)
 		if ami: vol.a_touche(v, b[3])
 		return true
+	if vol.croiseur and (ami or b[2] > 0.12):      # la coque du croiseur arrête tout ; son bouclier s allume
+		var r := vol.croiseur.arrete(a, z)
+		if r.size():
+			var bou := vol.croiseur.etat <= VolCroiseur.ENTIER
+			if not bou: Fx.impact(r.position, r.normal, true, 6.0)
+			au_but(r.position + r.normal * 1.2, b[6] * (0.7 if bou else 0.9), b[5], not bou)
+			if ami: Sfx.at("dome_hit" if bou else "coup_vol", r.position, 1.0, 0.6, 80.0)
+			return true
 	for q: Vector3 in [(a + z) / 2.0, z]:
 		var i := vol.champ.touche(q, 0.5)
 		if i < 0: continue
@@ -145,6 +156,10 @@ func _process(dt: float) -> void:
 		_pose(k, (b[0] as Vector3) - d * 1.5, 6.0 * g, b[5], 0, 1.0, 0.0)
 		k += 1
 		lum.append([dist, b[0], b[5], 26.0 * b[6], 95.0 * b[6]])
+	for h: Array in _lueurs:
+		_pose(k, h[0], h[1] * maxf(1.0, oeil.distance_to(h[0]) / 160.0), h[2], 0, 1.1, 0.0)
+		k += 1
+	_lueurs.clear()
 	for i in range(_e.size() - 1, -1, -1):
 		var e: Array = _e[i]
 		e[4] += dt

@@ -35,7 +35,18 @@ def coup(v):
     return fini(echo(sat(o / np.abs(o).max(), 2.0), VASTE, .22), gras=1.8, eq=(52, 34, 12, 2, .3))
 for v in (1, 2, 3): ranger(f'coup_vol_{v}', coup(v), -8)
 
+def missile():
+    """départ de missile : le verrou lâche, puis le moteur prend, un souffle grave qui s éloigne"""
+    n = N(2.4); t = T(n)
+    o = st(sat(balaye(n, 110, 38, .05, .16), 2.2)) * 1.6
+    e = np.clip((t - .24) / .05, 0, 1) * np.exp(-np.clip(t - .30, 0, 9) / .62)
+    b = sum(filtre(R.normal(0, 1, (n, 2)).T[i], lo, hi, 2) * g for lo, hi, g, i in ((35, 140, 5.0, 0), (120, 520, 3.2, 1), (450, 1500, 1.0, 0)))
+    o += np.stack([b, np.roll(b, 130)], 1) * e[:, None] * .9
+    k = np.zeros((n, 2)); d = N(.24); k[d:] = st(sat(balaye(n, 140, 30, .06, .30), 2.6))[:n - d]; o += k * 2.8
+    return fini(echo(sat(o / np.abs(o).max(), 2.2), VASTE, .28), gras=1.7, eq=(54, 34, 11, 2, .4))
+ranger('missile', missile(), -7)
+
 if __name__ == '__main__':
-    for nom in ('canon_vol_1', 'canon_rouge_1', 'coup_vol_1', 'turret_1'):
+    for nom in ('canon_vol_1', 'canon_rouge_1', 'missile', 'coup_vol_1', 'turret_1'):
         x = lire(os.path.join(DEST, nom + '.wav'))[:, 0]; S = np.abs(np.fft.rfft(x)) ** 2; fr = np.fft.rfftfreq(len(x), 1 / SR); c = np.cumsum(S) / S.sum()
         print(nom, 'moitié de l énergie sous', round(float(fr[np.searchsorted(c, .5)])), 'Hz, 90 % sous', round(float(fr[np.searchsorted(c, .9)])), 'Hz, crête', round(float(np.abs(x).max()), 2))

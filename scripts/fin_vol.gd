@@ -17,7 +17,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(Ui.ENCRE, clampf(t * 2.0, 0.0, 0.82)))
 	Ui.txt(self, c + Vector2(0, -110), "Secteur dégagé", 104, Ui.CLAIR, 0, true)
 	draw_rect(Rect2(c.x - 48, c.y - 84, 96, 5), Ui.ORANGE)
-	Ui.txt(self, c + Vector2(0, -28), "%d chasseurs et %d rochers détruits en %d min %02d. La base ennemie est droit devant" % [vol.abattus, vol.rochers, int(vol.temps) / 60, int(vol.temps) % 60], 26, Color(Ui.CLAIR, 0.8), 0)
+	Ui.txt(self, c + Vector2(0, -28), "Croiseur Ravager détruit, avec %d chasseur%s et %d rocher%s, en %d min %02d. La base ennemie est droit devant" % [vol.abattus, "s" if vol.abattus > 1 else "", vol.rochers, "s" if vol.rochers > 1 else "", int(vol.temps) / 60, int(vol.temps) % 60], 26, Color(Ui.CLAIR, 0.8), 0)
 	_btn.clear()
 	for i in 2:
 		var r := Rect2(c.x - 320 + i * 330, c.y + 40, 310, 72)

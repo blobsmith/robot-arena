@@ -76,11 +76,12 @@ const TOUCHES := {"use": ["carre", "R"], "jump": ["croix", "Espace"], "ok": ["cr
 	"bouclier": ["rond", "Q"], "fire": ["R2", "Clic"], "aim": ["L2", "Clic droit"], "next": ["R1", "E"], "prev": ["L1", "E"],
 	"map": ["Créer", "M"], "pause": ["Options", "Échap"], "sprint": ["L3", "Maj"], "crouch": ["R3", "Ctrl"], "move": ["Stick G", "WASD"],
 	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "diff": ["triangle", "F"], "but": ["carre", "R"], "ligne": ["rond", "L"],
-	"v_dir": ["Stick G", "Souris"], "v_gaz": ["R2", "W"], "v_frein": ["L2", "S"], "v_vrille": ["L1", "A D"], "v_tir": ["R1", "Clic"], "v_mire": ["Stick D", ""]}
+	"v_dir": ["Stick G", "Souris"], "v_gaz": ["R2", "W"], "v_frein": ["L2", "S"], "v_vrille": ["L1", "A D"], "v_tir": ["R1", "Clic"], "v_mire": ["Stick D", ""],
+	"v_missile": ["carre", "Clic droit"], "v_cible": ["triangle", "E"]}
 
 # touches repérées par leur place (la même main sur tous les claviers) : on affiche ce qui est écrit dessus ici
 const PLACES := {"use": [KEY_R], "next": [KEY_E], "prev": [KEY_E], "bouclier": [KEY_Q], "map": [KEY_M], "move": [KEY_W, KEY_A, KEY_S, KEY_D],
-	"v_gaz": [KEY_W], "v_frein": [KEY_S], "v_vrille": [KEY_A, KEY_D]}
+	"v_gaz": [KEY_W], "v_frein": [KEY_S], "v_vrille": [KEY_A, KEY_D], "v_cible": [KEY_E]}
 static var _noms := {}
 
 static func nom(action: String) -> String:

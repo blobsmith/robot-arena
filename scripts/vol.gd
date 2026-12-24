@@ -1,21 +1,24 @@
 class_name Vol
 extends Node3D
 # Mission 3 (scenes/vol.tscn) : on décolle du hangar de la station (Decollage), on traverse le champ d astéroïdes, puis trois
-# vagues de chasseurs rouges. Vaisseaux : VolJoueur, VolEnnemi. Rochers : ChampAsteroides. Écran : HudVol.
+# vagues : deux de chasseurs rouges, puis le croiseur Ravager (VolCroiseur). Vaisseaux : VolJoueur, VolEnnemi. Rochers : ChampAsteroides. Écran : HudVol.
 # Tests : --shot=image.png --secs=N, --vague=1|2|3 pour commencer à une vague, --direct sans le décollage.
 
 const DEPART := Vector3(60, 90, -520)
 const MILIEU := Vector3(0, 40, -2700)       # centre de la zone de vol
 const LIMITE := 3700.0
-const VAGUES := [["lame", "lame"], ["griffe", "griffe", "lame"], ["delta", "delta", "griffe", "lame"]]
-const TITRES := ["Deux Lames en approche", "Les Griffes virent très court", "Deux Deltas : lents, mais de gros canons"]
+const VAGUES := [["lame", "lame"], ["griffe", "griffe", "lame", "delta"], []]      # la dernière : le croiseur
+const TITRES := ["Deux Lames en approche", "Les Griffes virent très court, le Delta a de gros canons", "Un croiseur Ravager barre la route, au-dessus du champ"]
 const LUNE_R := 16000.0
+static var assiste := true       # essais : false coupe l aide au pilotage
 
 var args := {}
 var joueur: VolJoueur
-var ennemis: Array[VolEnnemi] = []
+var ennemis: Array[Vaisseau] = []       # chasseurs, et pièces du croiseur que l on peut viser
+var croiseur: VolCroiseur
 var champ: ChampAsteroides
 var balles: VolBalles
+var missiles: VolMissiles
 var station: StationOrbitale
 var geante: Geante
 var hud: HudVol
@@ -54,9 +57,13 @@ func _ready() -> void:
 	add_child(champ)
 	champ.semer(DEPART)
 	for g: String in ChasseurModele.GENRES: ChasseurModele.maillage(g)      # prêts d avance : aucune saccade en plein vol
+	VolCroiseur.prepare()
 	balles = VolBalles.new()
 	balles.vol = self
 	add_child(balles)
+	missiles = VolMissiles.new()
+	missiles.vol = self
+	add_child(missiles)
 	joueur = VolJoueur.new()
 	joueur.vol = self
 	joueur.position = DEPART
@@ -80,6 +87,7 @@ func _ready() -> void:
 		depart.parti.connect(_aux_commandes)
 		add_child(depart)
 	if depart == null: hud.annonce("Rejoins le champ d'astéroïdes", "Suis le repère orange")
+	VolCroiseur.rodage(self)
 	if args.has("vague"):
 		joueur.revient(Transform3D(Basis.IDENTITY, repere))
 		vague = int(args["vague"]) - 2
@@ -199,12 +207,13 @@ func _physics_process(dt: float) -> void:
 	if _fini or depart: return
 	if joueur.vivant: temps += dt
 	if vague == -1 and joueur.global_position.distance_to(repere) < 260.0: _vague_suivante()
-	elif vague >= 0 and vague < VAGUES.size() and ennemis.is_empty() and _entre <= 0.0 and joueur.vivant:
+	elif vague >= 0 and vague < VAGUES.size() and ennemis.is_empty() and (croiseur == null or croiseur.etat == VolCroiseur.FINI) and _entre <= 0.0 and joueur.vivant:
 		_entre = 4.0
-		if vague == VAGUES.size() - 1: hud.annonce("Secteur dégagé", "Tous les chasseurs rouges sont détruits")
+		if vague == VAGUES.size() - 1: hud.annonce("Secteur dégagé", "Cap sur la base ennemie")
 		else:
-			hud.annonce("Vague %d repoussée" % (vague + 1), "Ton chasseur est réparé")
+			hud.annonce("Vague %d repoussée" % (vague + 1), "Ton chasseur est réparé, les missiles sont rechargés")
 			joueur.coque = joueur.coque_max
+			joueur.missiles = VolJoueur.MISSILES
 		Sfx.ui("valide", 0.0, 0.7)
 	if _entre > 0.0:
 		_entre -= dt
@@ -216,24 +225,32 @@ func _physics_process(dt: float) -> void:
 func _vague_suivante() -> void:
 	vague += 1
 	var l: Array = VAGUES[vague].duplicate()
-	if Settings.difficulty == 2: l.append("lame")
+	if Settings.difficulty == 2 and l.size(): l.append("lame")
 	hud.annonce("Vague %d sur %d" % [vague + 1, VAGUES.size()], TITRES[vague])
 	Sfx.ui("alarm", -8.0, 0.6)
+	if l.is_empty():
+		croiseur = VolCroiseur.new(self)
+		add_child(croiseur)
+		return
 	# ils arrivent de devant, du côté du milieu du champ
 	var a := (MILIEU + Vector3(0, 0, -300) - joueur.global_position)
 	a = (a.normalized() + joueur.avant() * 0.6).normalized()
 	for i in l.size():
-		var e := VolEnnemi.new(l[i])
-		e.vol = self
 		var x := a.cross(Vector3.UP).normalized()
 		var p := joueur.global_position + a * (1050.0 + i * 60.0) + x * (i - (l.size() - 1) / 2.0) * 110.0 + Vector3.UP * (30.0 + 40.0 * (i % 2))
 		for essai in 40:
 			if champ.touche(p, 40.0) < 0: break
 			p += Vector3(randf_range(-60, 60), randf_range(-40, 60), randf_range(-60, 60))
-		e.transform = Transform3D(Basis.looking_at(joueur.global_position - p), p)
-		e.detruit.connect(_ennemi_perdu)
-		add_child(e)
-		ennemis.append(e)
+		chasseur(l[i], Transform3D(Basis.looking_at(joueur.global_position - p), p))
+
+func chasseur(g: String, t: Transform3D) -> VolEnnemi:
+	var e := VolEnnemi.new(g)
+	e.vol = self
+	e.transform = t
+	e.detruit.connect(_ennemi_perdu)
+	add_child(e)
+	ennemis.append(e)
+	return e
 
 func _ennemi_perdu(v: Vaisseau, par: Vaisseau) -> void:
 	ennemis.erase(v)
@@ -248,13 +265,18 @@ func _joueur_perdu(_v: Vaisseau, par: Vaisseau) -> void:
 	await get_tree().create_timer(3.2, false).timeout
 	if _fini: return
 	balles.vide()
+	missiles.vide()
 	hors = 0.0
 	var p := repere if vague >= 0 else DEPART
-	joueur.revient(Transform3D(Basis.looking_at(MILIEU - p), p))
+	var vers := MILIEU
+	if croiseur and croiseur.etat < VolCroiseur.FINI:      # on revient en vue du croiseur
+		vers = croiseur.centre()
+		p = vers + ((p - vers) * Vector3(1, 0, 1)).normalized() * 1000.0 + Vector3(0, 60, 0)
+	joueur.revient(Transform3D(Basis.looking_at(vers - p), p))
 	_cam_b = joueur.global_basis
 
 # jamais plus de quelques ennemis qui tirent en même temps
-func peut_tirer(e: VolEnnemi) -> bool:
+func peut_tirer(e: Vaisseau) -> bool:
 	for k in _tireurs.keys():
 		_tireurs[k] -= 1
 		if _tireurs[k] <= 0 or not is_instance_valid(k): _tireurs.erase(k)
@@ -360,6 +382,7 @@ func _process(dt: float) -> void:
 		var p := joueur.global_position + _cam_b * Vector3(0, 5.6, recul)
 		var i := champ.touche(p, 1.2)      # jamais dans un rocher
 		if i >= 0: p += champ.normale(i, p) * (1.4 - champ.distance(i, p))
+		if croiseur: p = croiseur.libre(joueur.global_position, p)
 		cam.global_transform = Transform3D(_cam_b * Basis(Vector3.RIGHT, -0.10), p)
 	var s := joueur.secousse
 	if s > 0.0: cam.global_transform = cam.global_transform.rotated_local(Vector3.FORWARD, randf_range(-1, 1) * 0.020 * s).translated_local(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.42 * s)

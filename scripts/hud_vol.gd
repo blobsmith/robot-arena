@@ -3,7 +3,7 @@ extends Control
 # Écran du chasseur : viseur, ennemis encadrés avec le point à viser devant eux, flèches vers ceux qu on ne voit pas,
 # arc rouge du côté d où viennent les tirs, bouclier, coque, vitesse et réserve d accélération.
 
-const AIDES := [["v_dir", "Diriger"], ["v_mire", "Orienter le tir"], ["v_gaz", "Accélérer"], ["v_frein", "Freiner, virer plus court"], ["v_vrille", "Vrille : les tirs ricochent"], ["v_tir", "Tirer"]]
+const AIDES := [["v_dir", "Diriger"], ["v_mire", "Orienter le tir"], ["v_gaz", "Accélérer"], ["v_frein", "Freiner, virer plus court"], ["v_vrille", "Vrille : les tirs ricochent"], ["v_tir", "Tirer"], ["v_missile", "Missile"], ["v_cible", "Changer de cible"]]
 
 var vol: Vol
 var t := 0.0
@@ -39,7 +39,7 @@ func touche(mort: bool) -> void:
 	_tue = mort
 
 func detruit_un(n: String, moi: bool) -> void:
-	_fil.append([n + ((" détruit" if moi else " s'est écrasé") + ("" if n == "Delta" else "e")), 4.0])
+	_fil.append([n + ((" détruit" if moi else " s'est écrasé") + ("e" if n in ["Lame", "Griffe", "Tourelle"] else "")), 4.0])
 	if moi: touche(true)
 
 func _process(dt: float) -> void:
@@ -63,7 +63,8 @@ func _draw() -> void:
 		_viseur()
 		_sens(c)
 		_etat(S)
-	if vol.vague >= 0:
+	if vol.croiseur and vol.croiseur.etat < VolCroiseur.FINI: _croiseur(c)
+	elif vol.vague >= 0:
 		var n := vol.ennemis.size()
 		var r := Rect2(c.x - 150, 26, 300, 44)
 		Ui.plaque(self, r)
@@ -93,8 +94,18 @@ func _reperes(S: Vector2) -> void:
 	for e in vol.ennemis:
 		if not e.vivant: continue
 		var d := vol.joueur.global_position.distance_to(e.global_position)
-		var vu := _marqueur(S, e.global_position, Ui.ROUGE, "%s  %d m" % [e.nom, int(d)], true, clampf(4200.0 / maxf(d, 1.0), 13.0, 60.0), e.coque / e.coque_max)
-		if vu and d < VolJoueur.PORTEE:      # où viser pour toucher
+		var suivi := vol.joueur.verrou == e
+		var piece := e as CroiseurCible
+		if piece and not suivi:      # les pièces du croiseur : discrètes, pour ne pas couvrir l écran
+			var pq := _pt(e.global_position)
+			if pq.z == 0.0 or not piece.principale() and (d > 700.0 or not e.expose()): continue
+			if piece.principale() and not e.expose():
+				Ui.icone(self, "losange", Vector2(pq.x, pq.y), 6.0, Color(Ui.ROUGE, 0.45))
+				continue
+		var taille := clampf(4200.0 / maxf(d, 1.0), 13.0, 60.0)
+		var vu := _marqueur(S, e.global_position, Ui.ORANGE if suivi else Color(Ui.ROUGE, 0.75), "%s  %d m" % [e.nom, int(d)] if piece == null or suivi else "", true, taille if piece == null or suivi else taille * 0.6, e.coque / e.coque_max)
+		if vu and suivi: _accroche(e, taille)
+		if vu and d < VolJoueur.PORTEE and (suivi or vol.joueur.cible == e):      # où viser pour toucher
 			var q := _pt(vol.joueur.point_futur(e))
 			if q.z > 0.0:
 				var f := Vector2(q.x, q.y)
@@ -103,6 +114,23 @@ func _reperes(S: Vector2) -> void:
 				draw_line(Vector2(g.x, g.y), f, Color(Ui.ROUGE, 0.35), 1.5, true)
 				draw_arc(f, 9.0, 0, TAU, 24, Ui.ORANGE if pris else Color(Ui.CLAIR, 0.8), 3.0 if pris else 2.0, true)
 				if pris: draw_circle(f, 3.0, Ui.ORANGE)
+
+# le missile s accroche : l anneau se ferme, puis bat quand on peut tirer
+func _accroche(e: Vaisseau, taille: float) -> void:
+	var j := vol.joueur
+	if j.missiles <= 0: return
+	var q := _pt(e.global_position)
+	var c := Vector2(q.x, q.y)
+	var r := taille * 1.42 + 12.0
+	if j.acquis >= 1.0:
+		var b := 0.5 + 0.5 * sin(t * 14.0)
+		for i in 4: draw_arc(c, r + 2.0 * b, i * PI / 2 + 0.22, (i + 1) * PI / 2 - 0.22, 16, Ui.ROUGE, 4.0, true)
+		var l := Ui.larg_touche("v_missile", 26.0)
+		Ui.touche(self, c + Vector2(r + 14.0, 0), "v_missile", 26.0)
+		Ui.txt(self, c + Vector2(r + 22.0 + l, 6), "Missile", 17, Ui.CLAIR, -1, true, true)
+	elif j.acquis > 0.02:
+		draw_arc(c, r, 0, TAU, 40, Color(Ui.CLAIR, 0.16), 3.0, true)
+		draw_arc(c, r, -PI / 2, -PI / 2 + TAU * j.acquis, 40, Ui.ORANGE, 4.0, true)
 
 func _marqueur(S: Vector2, p: Vector3, col: Color, s: String, cadre: bool, taille := 14.0, pv := -1.0) -> bool:
 	var q := _pt(p)
@@ -122,7 +150,7 @@ func _marqueur(S: Vector2, p: Vector3, col: Color, s: String, cadre: bool, taill
 	var l := vol.cam.global_basis.inverse() * (p - vol.cam.global_position)
 	var d := Vector2(l.x, -l.y)
 	d = d.normalized() if d.length() > 0.01 else Vector2.DOWN
-	var m := S / 2 + d * minf(S.x, S.y) * 0.40
+	var m := S / 2 + d * minf(S.x, S.y) * (0.40 if vol.croiseur == null else 0.33)
 	Ui.fleche(self, m, d, 15.0, Color(0, 0, 0, 0.5))
 	Ui.fleche(self, m, d, 12.0, col)
 	return false
@@ -153,6 +181,24 @@ func _viseur() -> void:
 		var mc := Color(Ui.ROUGE if _tue else Ui.CLAIR, _marque)
 		for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]: draw_line(c + k * m, c + k * (m + 10.0), mc, 3.0, true)
 
+# le croiseur : son bouclier d abord, puis la vie de chaque module
+func _croiseur(c: Vector2) -> void:
+	var k := vol.croiseur
+	var r := Rect2(c.x - 290, 24, 580, 74)
+	Ui.plaque(self, r)
+	Ui.txt(self, Vector2(c.x, 52), "Croiseur Ravager", 22, Ui.CLAIR, 0, true)
+	if k.etat <= VolCroiseur.ENTIER:
+		Ui.txt(self, Vector2(r.position.x + 24, 80), "Bouclier", 16, Ui.GRIS)
+		Ui.barre(self, Rect2(r.position.x + 110, 68, 446, 13), k.vie("generateur"), Ui.ROUGE, 2)
+	elif k.etat == VolCroiseur.SEPARE:
+		if fmod(t, 0.7) < 0.45: Ui.txt(self, Vector2(c.x, 81), "Séparation en cours", 18, Ui.ORANGE, 0)
+	else:
+		for i in 2:
+			var x := r.position.x + 24 + i * 274
+			var v := k.vie("joint" if i == 0 else "reacteur")
+			Ui.txt(self, Vector2(x, 80), "Avant" if i == 0 else "Arrière", 16, Ui.GRIS if v > 0.0 else Color(Ui.GRIS, 0.4))
+			Ui.barre(self, Rect2(x + 62, 68, 196, 13), v, Ui.ROUGE, 1 if i == 0 else 4)
+
 func _sens(c: Vector2) -> void:
 	for a: Array in _alertes:
 		var l: Vector3 = vol.cam.global_basis.inverse() * ((a[0] as Vector3) - vol.joueur.global_position)
@@ -182,3 +228,19 @@ func _etat(S: Vector2) -> void:
 	Ui.icone(self, "jet", Vector2(q.position.x + 34, q.position.y + 70), 9.0, Ui.ORANGE)
 	Ui.barre(self, Rect2(q.position.x + 54, q.position.y + 63, 212, 13), j.essence, Ui.ORANGE, 5)
 	if j._repos <= 0.0: Ui.touche(self, Vector2(q.end.x - 22 - Ui.larg_touche("v_vrille", 26.0), q.position.y + 34), "v_vrille", 26.0)
+	# ---- missiles : quatre silhouettes, la prochaine se remplit
+	var m := Rect2(q.position.x, q.position.y - 58, 300, 48)
+	Ui.plaque(self, m)
+	var pret := j.acquis >= 1.0 and j.missiles > 0
+	for i in VolJoueur.MISSILES:
+		var p := Vector2(m.position.x + 24 + i * 44, m.position.y + 24)
+		_missile(p, Color(Ui.CLAIR, 0.18))
+		if i < j.missiles: _missile(p, Ui.ROUGE if pret else Ui.ORANGE)
+		elif i == j.missiles: Ui.barre(self, Rect2(p.x, p.y + 12, 34, 4), j.recharge, Ui.ORANGE)
+	Ui.touche(self, Vector2(m.end.x - 20 - Ui.larg_touche("v_missile", 26.0), m.position.y + 24), "v_missile", 26.0)
+	if j.refus > 0.0:
+		var a := minf(1.0, j.refus)
+		Ui.txt(self, Vector2(S.x / 2, S.y * 0.70), "Garde l'ennemi dans le viseur pour accrocher le missile" if j.missiles > 0 else "Les missiles se rechargent", 22, Color(Ui.CLAIR, a), 0, false, true)
+
+func _missile(p: Vector2, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -7), p + Vector2(5, -3), p + Vector2(25, -3), p + Vector2(34, 0), p + Vector2(25, 3), p + Vector2(5, 3), p + Vector2(0, 7)]), col)

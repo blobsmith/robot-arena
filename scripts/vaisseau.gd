@@ -60,6 +60,7 @@ func monter() -> void:
 	modele.add_child(_lueur)
 
 func avant() -> Vector3: return -global_basis.z
+func expose() -> bool: return true      # faux : quelque chose le cache au joueur (pièces du croiseur)
 
 # commun à chaque image : flammes, éclair des coups reçus
 func _apparence(dt: float, penche: float) -> void:
