@@ -97,33 +97,49 @@ static func _modeles() -> void:
 	_roche.metallic_specular = 0.1
 	_roche.disable_fog = true
 	_roche.disable_ambient_light = true      # dans le vide, le côté à l ombre est noir
+	for k in FORMES: _formes.append(forme(k, 40))
+
+# les mêmes formes servent aux astéroïdes entre lesquels on vole (ChampAsteroides), plus ou moins fines
+static var _bruits: Array[FastNoiseLite] = []
+static var _crat := []
+static func _graines() -> void:
 	for k in FORMES:
 		var no := FastNoiseLite.new()
 		no.seed = 40 + k
 		no.frequency = 0.55
 		no.fractal_octaves = 5
+		_bruits.append(no)
 		var cr := []      # cratères : direction, largeur
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 90 + k
 		for i in 16: cr.append([Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized(), rng.randf_range(0.10, 0.42)])
-		var sm := SphereMesh.new()
-		sm.radius = 1.0
-		sm.height = 2.0
-		sm.radial_segments = 40
-		sm.rings = 20
-		var ar := sm.get_mesh_arrays()
-		var pts: PackedVector3Array = ar[Mesh.ARRAY_VERTEX]
-		for i in pts.size():
-			var u := pts[i].normalized()
-			var r := 1.0 + no.get_noise_3dv(u * 1.6) * 0.75 - absf(no.get_noise_3dv(u * 3.4 + Vector3.ONE * 5.0)) * 0.30
-			for c: Array in cr:
-				var e: float = u.distance_to(c[0]) / float(c[1])
-				if e < 1.5: r += float(c[1]) * (0.30 * (minf(e * e, 1.0) - 1.0) + 0.10 * exp(-pow((e - 1.05) * 5.0, 2.0)))
-			pts[i] = u * r
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var ix: PackedInt32Array = ar[Mesh.ARRAY_INDEX]
-		for i in ix: st.add_vertex(pts[i])
-		st.index()      # soude les bords pour un ombrage continu
-		st.generate_normals()
-		_formes.append(st.commit())
+		_crat.append(cr)
+
+# distance du centre à la surface dans la direction u (1 en moyenne)
+static func rayon(k: int, u: Vector3) -> float:
+	if _bruits.is_empty(): _graines()
+	var no := _bruits[k]
+	var r := 1.0 + no.get_noise_3dv(u * 1.6) * 0.75 - absf(no.get_noise_3dv(u * 3.4 + Vector3.ONE * 5.0)) * 0.30
+	for c: Array in _crat[k]:
+		var e: float = u.distance_to(c[0]) / float(c[1])
+		if e < 1.5: r += float(c[1]) * (0.30 * (minf(e * e, 1.0) - 1.0) + 0.10 * exp(-pow((e - 1.05) * 5.0, 2.0)))
+	return r
+
+static func forme(k: int, seg: int) -> ArrayMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = seg
+	sm.rings = seg / 2
+	var ar := sm.get_mesh_arrays()
+	var pts: PackedVector3Array = ar[Mesh.ARRAY_VERTEX]
+	for i in pts.size():
+		var u := pts[i].normalized()
+		pts[i] = u * rayon(k, u)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ix: PackedInt32Array = ar[Mesh.ARRAY_INDEX]
+	for i in ix: st.add_vertex(pts[i])
+	st.index()      # soude les bords pour un ombrage continu
+	st.generate_normals()
+	return st.commit()

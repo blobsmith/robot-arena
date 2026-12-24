@@ -214,23 +214,27 @@ func _start_mode() -> void:
 		endgame.apres = _vers_station
 
 # mission 2 : autre scène ; le chargement fige l image quelques secondes, alors on l annonce
-func _vers_station() -> void:
+func _vers_station(scene := "res://scenes/station.tscn", titre := "Station orbitale", sous := "Arrimage en cours") -> void:
 	get_tree().paused = true
 	var layer := CanvasLayer.new()
 	layer.layer = 40
 	add_child(layer)
 	var c := _Attente.new()
+	c.titre = titre
+	c.sous = sous
 	layer.add_child(c)
 	for i in 3: await get_tree().process_frame
-	get_tree().change_scene_to_file("res://scenes/station.tscn")
+	get_tree().change_scene_to_file(scene)
 
 class _Attente extends Control:
+	var titre := ""
+	var sous := ""
 	func _draw() -> void:
 		var s := get_viewport_rect().size
 		draw_rect(Rect2(Vector2.ZERO, s), Color.BLACK)
-		Ui.txt(self, s / 2, "Station orbitale", 104, Ui.CLAIR, 0, true)
+		Ui.txt(self, s / 2, titre, 104, Ui.CLAIR, 0, true)
 		draw_rect(Rect2(s.x / 2 - 330, s.y / 2 + 28, 660, 4), Ui.ORANGE)
-		Ui.txt(self, s / 2 + Vector2(0, 74), "Arrimage en cours", 26, Color(Ui.CLAIR, 0.8), 0)
+		Ui.txt(self, s / 2 + Vector2(0, 74), sous, 26, Color(Ui.CLAIR, 0.8), 0)
 
 # ---------------- jeu en ligne
 var _menu: CanvasLayer = null
@@ -313,8 +317,9 @@ func _open_menu() -> void:
 	m.en_ligne.connect(_open_salon.bind(m, layer))
 	if Net.avis != "": m.en_ligne.emit.call_deferred()      # partie interrompue : retour au menu en ligne, avec la raison
 	m.started.connect(func() -> void:
-		if Settings.mode == 0 and Settings.mission == 1:
-			_vers_station()
+		if Settings.mode == 0 and Settings.mission > 0:
+			if Settings.mission == 1: _vers_station()
+			else: _vers_station("res://scenes/vol.tscn", "Chasseur", "Mise en route des réacteurs")
 			return
 		_menu = null
 		player.apply_perso(Settings.perso)

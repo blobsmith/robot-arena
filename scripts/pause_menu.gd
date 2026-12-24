@@ -14,6 +14,7 @@ const AIDES := [["move", "Bouger"], ["look", "Regarder"], ["jump", "Sauter, deux
 	["fire", "Tirer"], ["aim", "Viser"], ["next", "Changer d'arme"], ["use", "Recharger, utiliser"], ["bouclier", "Bouclier (tenir : le modeler)"],
 	["map", "Carte et mission"]]
 
+var aides: Array = AIDES      # le vol en chasseur montre les siennes
 var sel := 0
 var armed := -1        # ligne en attente de confirmation
 var t := 0.0
@@ -136,11 +137,11 @@ func _draw() -> void:
 			Ui.txt(self, Vector2((ax + r.end.x - 22) / 2.0, r.position.y + 39), Settings.diff_name() if i == 1 else String(Settings.QUAL_NAMES[Settings.quality]), 26, c, 0, true)
 	Ui.aides(self, Vector2(x, y + ITEMS.size() * (RH + 10.0) + 34), [["ud", "choisir"], ["lr", "régler"], ["ok", "valider"], ["back", "reprendre"]], 16)
 	# commandes
-	var h := 78.0 + AIDES.size() * 38.0
+	var h := 78.0 + aides.size() * 38.0
 	var p := Rect2(S.x - Ui.MARGE - 384, (S.y - h) / 2, 384, h)
 	Ui.plaque(self, p, Color(Ui.ENCRE, 0.84), 18.0)
 	Ui.txt(self, p.position + Vector2(28, 46), "Commandes", 28, Ui.CLAIR, -1, true)
-	for i in AIDES.size():
+	for i in aides.size():
 		var m := p.position.y + 84 + i * 38
-		Ui.touche(self, Vector2(p.position.x + 28, m), AIDES[i][0], 27.0)
-		Ui.txt(self, Vector2(p.position.x + 124, m + 6), AIDES[i][1], 18, Color(Ui.CLAIR, 0.85))
+		Ui.touche(self, Vector2(p.position.x + 28, m), aides[i][0], 27.0)
+		Ui.txt(self, Vector2(p.position.x + 124, m + 6), aides[i][1], 18, Color(Ui.CLAIR, 0.85))
