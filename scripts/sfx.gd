@@ -9,12 +9,12 @@ extends Node
 const NOMS := ["pistol", "smg", "ar", "mg", "pump", "sniper", "turret", "laser", "beam_charge", "beam_fire", "reload",
 	"hit_metal", "hit_dirt", "hitmarker", "bounce", "shield_hit", "dome_hit", "dome_break", "death",
 	"explosion", "meteor", "alarm", "jump", "land", "step", "build", "ecran", "ecran_fin", "choc", "reussite", "door",
-	"clic", "valide", "refus", "signal", "battement", "prise", "soin", "propulseur", "amarrage", "jet_gaz", "jet_vanne", "musique_fin", "musique_calme", "musique_combat",
+	"clic", "valide", "refus", "signal", "battement", "prise", "soin", "propulseur", "amarrage", "jet_gaz", "jet_vanne", "musique_fin", "musique_calme", "musique_combat", "canon_vol", "canon_rouge", "coup_vol",
 	"fire", "drone", "rover_sifflement", "rover_effort", "rover_roulement", "borne", "jet", "rocket", "wind", "lune", "loin_leger", "loin_lourd", "loin_explosion"]
 # de loin, le claquement disparaît et il ne reste que le roulement renvoyé par le relief
 const LOIN := {"pistol": "loin_leger", "smg": "loin_leger", "ar": "loin_leger", "laser": "loin_leger",
 	"mg": "loin_lourd", "pump": "loin_lourd", "sniper": "loin_lourd", "turret": "loin_lourd", "beam_fire": "loin_lourd",
-	"explosion": "loin_explosion", "dome_break": "loin_explosion"}
+	"canon_rouge": "loin_lourd", "explosion": "loin_explosion", "dome_break": "loin_explosion"}
 const PRES := 30.0      # distance (m) où le son lointain commence à prendre le relais
 const TRES_LOIN := 130.0
 

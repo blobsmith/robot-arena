@@ -104,6 +104,16 @@ func _apres() -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = mi.mesh.create_trimesh_shape()
 	add_child(cs)
+	# derrière la vitre, une épaisseur invisible : on ne peut pas être poussé à travers
+	for i in 39:
+		_rep = tranche((i + 0.5) * FIN / 39.0)
+		var lg := (R + 8.0) * deg_to_rad(FIN / 39.0) + 0.1
+		_solide(Vector3(2.0, 4.6, lg), Vector3(7.74, F + 1.7, 0))
+		var a := Vector2(6.74, 3.3)
+		var b := Vector2(3.6, 6.3)
+		var no := Vector2(3.0, 3.14).normalized()
+		var m := (a + b) / 2.0 + no
+		_solide(Vector3(2.0, a.distance_to(b) + 1.0, lg), Vector3(m.x, F + m.y, 0), Vector3(0, 0, atan2(no.y, no.x)))
 	for i in 12:
 		_rep = tranche((i + 0.5) * FIN / 12.0)
 		_omni(Vector3(4.6, F + 2.4, 0), Color("b8c8e8"), 11.0, 1.3)      # clarté de la Lune

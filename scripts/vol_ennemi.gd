@@ -107,8 +107,8 @@ func _physics_process(dt: float) -> void:
 		_salve -= 1
 		_cd = def.cd if _salve > 0 else randf_range(1.3, 2.4) * Settings.diff(Settings.BOT_REACT)
 		var dir := (futur - global_position).normalized() + _erreur + Vector3(randfn(0, 0.006), randfn(0, 0.006), randfn(0, 0.006))
-		tire(dir.normalized(), BALLE, float(def.deg) * Settings.diff(Settings.DMG_TAKEN))
-		Sfx.at("mg" if genre != "delta" else "turret", global_position, 2.0, 0.72, 40.0)
+		tire(global_position + dir.normalized() * maxf(d, 60.0), BALLE, float(def.deg) * Settings.diff(Settings.DMG_TAKEN), 1.3 if genre == "delta" else 0.85)
+		Sfx.at("canon_rouge", global_position, 4.0 if genre == "delta" else 1.0, 0.75 if genre == "delta" else 1.0, 45.0)
 
 func _degage(j: Vaisseau) -> void:
 	etat = "degage"

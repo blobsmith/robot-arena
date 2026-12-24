@@ -9,7 +9,7 @@ const LENT := 45.0
 const VIRE := Vector2(1.30, 1.45)      # tangage, lacet (rad/s)
 const VRILLE_S := 0.62
 const PORTEE := 900.0
-const BALLE := 900.0                   # m/s
+const BALLE := 720.0                   # m/s
 
 var vise := Vector2.ZERO               # où pointe le pilote : -1 à 1, x à droite, y vers le haut
 var essence := 1.0                     # réserve d accélération
@@ -19,6 +19,7 @@ var _repos := 0.0
 var _cd := 0.0
 var _depuis := 99.0                    # secondes depuis le dernier coup reçu
 var secousse := 0.0
+var recul := 0.0                        # le chasseur encaisse le départ du coup
 var cible: Vaisseau                    # chasseur le mieux placé dans le viseur
 var devant := Vector3.ZERO             # où viser pour toucher la cible
 var _tient := false                    # le bouton de tir était déjà enfoncé au départ
@@ -119,16 +120,13 @@ func _physics_process(dt: float) -> void:
 	_cd -= dt
 	if not c.tir: _tient = false
 	if c.tir and not _tient and _cd <= 0.0:
-		_cd = 0.13
-		var d := avant()
-		if cible: d = (devant - global_position).normalized()
-		else:
-			var loin := global_position + avant() * 500.0
-			d = (loin - global_position).normalized()
-		tire(d, BALLE, 12.0)
-		Sfx.at("turret", global_position, 1.0, 0.80, 30.0)
-		secousse = maxf(secousse, 0.10)
-		Input.start_joy_vibration(0, 0.15, 0.25, 0.06)
+		_cd = 0.25                       # les deux gros canons ensemble : moins de coups, mais chacun compte
+		var point := devant if cible else global_position + avant() * 600.0
+		for i in 2: tire(point, BALLE, 11.5, 1.15)
+		Sfx.at("canon_vol", global_position, 3.0, 1.0, 40.0)
+		recul = 1.0
+		secousse = maxf(secousse, 0.20)
+		Input.start_joy_vibration(0, 0.25, 0.55, 0.10)
 
 # aide à la visée : si l endroit à viser est tout près du centre, les canons convergent dessus
 func _choisit() -> void:
@@ -162,6 +160,8 @@ func _process(dt: float) -> void:
 	else: _apparence(dt, -vise.x * 0.85 * (0.5 + absf(tour.y) * 0.5))
 	modele.rotation.x = lerpf(modele.rotation.x, tour.x * 0.10, 1.0 - exp(-dt * 6.0))
 	secousse = maxf(secousse - dt * 2.4, 0.0)
+	recul = maxf(recul - dt * 5.5, 0.0)
+	modele.position.z = 0.55 * recul * recul
 	moteur.pitch_scale = lerpf(moteur.pitch_scale, 0.62 + 0.42 * gaz, 1.0 - exp(-dt * 5.0))
 	moteur.volume_db = lerpf(moteur.volume_db, -17.0 + 8.0 * gaz, 1.0 - exp(-dt * 5.0))
 

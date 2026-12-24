@@ -88,23 +88,14 @@ func _avance(dt: float) -> float:
 	global_position = p
 	return fort
 
-func tire(d: Vector3, vitesse: float, deg: float) -> void:
+# un canon après l autre ; « vers » : le point visé, tous les canons y convergent
+func tire(vers: Vector3, vitesse: float, deg: float, gros := 1.0) -> void:
 	var c: Array = ChasseurModele.CANONS[genre]
-	var p := modele.global_transform * (c[_canon % c.size()] as Vector3)
+	var q: Vector3 = c[_canon % c.size()]
+	var p := modele.global_transform * q
 	_canon += 1
-	vol.balles.ajoute(p, d * vitesse + vel * 0.6, deg, self)
-	_eclair(p)
-
-func _eclair(p: Vector3) -> void:
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.72, 0.40) if genre == "nous" else Color(1.0, 0.2, 0.08)
-	l.light_energy = 7.0
-	l.omni_range = 11.0
-	add_child(l)
-	l.global_position = p
-	var tw := l.create_tween()
-	tw.tween_property(l, "light_energy", 0.0, 0.07)
-	tw.tween_callback(l.queue_free)
+	vol.balles.ajoute(p, (vers - p).normalized() * vitesse + vel * 0.6, deg, self, gros)
+	vol.balles.bouche(q, modele, gros, VolBalles.teinte(self))
 
 func blesse(deg: float, par: Vaisseau) -> void:
 	if not vivant: return
@@ -120,5 +111,6 @@ func _explose(par: Vaisseau) -> void:
 	vivant = false
 	visible = false
 	Fx.explosion(global_position, 6.0)
+	vol.balles.boum(global_position)
 	vol.debris(global_position, vel, genre)
 	detruit.emit(self, par)

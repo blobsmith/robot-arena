@@ -134,7 +134,7 @@ func _apres() -> void:
 	mi.mesh = _mesh()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	_solide(Vector3(W * 2, HT + 3.0, 0.4), at(0, HT / 2 - 1.0, PF + 0.4))
+	_solide(Vector3(W * 2 + 2, HT + 3.0, 2.4), at(0, HT / 2 - 1.0, PF + 1.4))
 	for i in 3:
 		for x: float in [-13.0, 0.0, 13.0]: _lampes[i].append(_omni(at(x, HT - 3.0, 7.0 + i * 13.5), Color("dce9f8"), 17.0, 0.0))
 	for e: Array in [[-W + 1.2, 3.0, 13.0], [W - 1.2, 3.0, 13.0], [-W + 1.6, 0.6, 26.0], [W - 1.6, 0.6, 26.0], [-6.0, 3.4, 1.0], [6.0, 3.4, 1.0]]:

@@ -132,7 +132,7 @@ func _ready() -> void:
 	_navigue(anneau, [], AABB(Vector3(-112, 0, -152), Vector3(122, 6.5, 116)))
 	_navigue(poste, [], AABB(Vector3(-32, -2.5, -90), Vector3(66, 9, 54)))
 	_navigue(reacteur, [], AABB(Vector3(-40, 0, -115), Vector3(80, 10, 79)))
-	station.solidifie(StationOrbitale.QUAI, 95.0)
+	station.solidifie(StationOrbitale.QUAI, 2000.0)      # toute la station : sinon, en marchant sur les toits, on traverse les vitres du bout
 	for i in range(1, 5): _montre(i, false)
 	carrier = player
 	took = true

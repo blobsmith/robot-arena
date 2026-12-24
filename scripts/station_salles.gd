@@ -475,7 +475,7 @@ func _verre_a_part() -> void:      # la grande baie : à part, elle ne doit pas 
 	mi.mesh = _mesh()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	_solide(Vector3(0.3, 7.4, P - 15.0), at(L + 0.4, 11.1, P / 2))
+	_solide(Vector3(2.3, 7.4, P - 15.0), at(L + 1.4, 11.1, P / 2))
 
 func _eclaire() -> void:
 	_st = {}
