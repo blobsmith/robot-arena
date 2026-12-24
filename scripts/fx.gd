@@ -39,6 +39,8 @@ var balles: Array = []                    # [ruban, départ, direction, longueur
 var _lampes: Array[OmniLight3D] = []
 var _prises := {}                         # lumière -> balle qui l utilise
 
+var poussiere := 1.0      # clarté de la poussière : plus sombre sous terre (voir MissionBase)
+
 func trajet(L: float) -> float:
 	return 0.02 + L / VITESSE
 
@@ -247,7 +249,7 @@ func impact(p: Vector3, n: Vector3, flesh: bool, force := 1.0, retard := 0.0) ->
 	s.restart()
 	if not flesh:
 		var d: CPUParticles3D = im[3]
-		var dc: Color = Mars.look().dust * 1.45
+		var dc: Color = Mars.look().dust * 1.45 * poussiere
 		dc.a = 1.0
 		d.direction = n
 		d.color_ramp = _ramp([Color(dc, 0.55), Color(dc.lightened(0.1), 0.3), Color(dc, 0.0)])

@@ -48,7 +48,7 @@ var warm := true                 # près d une source de chaleur (nuit martienne
 var frost := 0.0                 # givre 0..1 (à 1 : le froid fait des dégâts)
 var last_cause := ""            # cause des derniers dégâts sans attaquant (froid, météorite)
 var headlight: SpotLight3D
-var aura: OmniLight3D          # lumière autour du robot : verte (joueur), rouge (ennemis), bleue pour celui qui porte la boîte
+var aura: OmniLight3D          # lumière autour du robot : verte (joueur), rouge (ennemis), bleue pour celui qui porte la clef
 var has_box := false
 var has_flag := false            # porte le drapeau adverse (mode Drapeau)
 var _aura_t := randf() * TAU
@@ -109,7 +109,9 @@ func allied(f: Fighter) -> bool:
 	return team != 0 and f != null and f.team == team
 
 # posé au sol (un combattant distant le sait par son PC)
-func au_sol() -> bool: return is_on_floor()
+var porte := false      # soulevé par le rayon de la navette
+var reduit := 1.0       # taille du robot quand il fond dans le rayon d un chasseur
+func au_sol() -> bool: return is_on_floor() and not porte
 func grimpe() -> bool: return false      # contre un mur, aux réacteurs
 
 func _aura_col() -> Color:
@@ -178,6 +180,7 @@ func _load_model() -> void:
 	ap.advance(0.0)
 	_fit_height()
 	carrure = Perso.CARRURE.get(perso_path, {})
+	_mesure_repos()
 	_calib_mains()
 
 func _tune_model() -> void:
@@ -600,7 +603,9 @@ func _apply_hit(hh: Dictionary, dmg: float, melee := false) -> void:
 	var c = hh.collider
 	if c.has_method("hurt"):   # drones, tourelles
 		var nd := roundi(dmg)
+		var vrai: int = c.reel(nd) if c.has_method("reel") else nd      # blindage : ce qu il a vraiment subi
 		c.hurt(nd, self)
+		nd = vrai
 		hit_landed.emit(c, nd, false)
 		return
 	if c.has_method("take_damage"):
@@ -746,7 +751,7 @@ func animate(dt: float) -> void:
 		# le corps penche avec le buggy : rotation autour du bassin (qui reste sur le coussin)
 		var piv := to_local(sk.global_transform * sk.get_bone_global_pose(bones.Hips).origin)
 		model.transform = Transform3D(seat_tilt, piv) * Transform3D(Basis(), -piv) * model.transform
-	# lumière du robot : elle palpite, et passe au bleu avec la boîte
+	# lumière du robot : elle palpite, et passe au bleu avec la clef
 	_aura_t += dt
 	aura.visible = alive
 	aura.light_energy = (1.5 + 0.4 * sin(_aura_t * 4.0)) * (0.45 if team != 0 else 1.0)      # deux camps : le robot est déjà teinté
@@ -764,6 +769,10 @@ func animate(dt: float) -> void:
 	tient_w = lerpf(tient_w, 1.0 if gun and gun.visible else 0.0, minf(1.0, dt * 12))
 	_reload_anim()
 	_tenir_arme()
+	if reduit < 1.0:      # il fond dans la lumière du rayon, son arme avec lui
+		var r := Transform3D(Basis.from_scale(Vector3.ONE * reduit), Vector3.ZERO)
+		model.transform = r * model.transform
+		if gun: gun.global_transform = global_transform * r * global_transform.affine_inverse() * gun.global_transform
 
 # torsion et inclinaison du buste vers la visée
 func _upper_body(dt: float) -> void:
@@ -927,7 +936,7 @@ func _grandes_foulees() -> void:
 
 # en marche et en course : jambes un peu écartées pour que les gros pieds ne se croisent pas
 func _ecarte() -> void:
-	if carrure.is_empty() or not alive or seated or droit_w > 0.99: return
+	if carrure.is_empty() or carrure.has("v") or not alive or seated or droit_w > 0.99: return
 	for c: String in ["Left", "Right"]:
 		var h0 := bones[c + "UpLeg"] as int
 		var f0 := bones[c + "Foot"] as int
@@ -1017,6 +1026,26 @@ var _mag_hand: Node3D
 var _mag_type := ""
 var _gauche := Vector3.ZERO      # où va la main gauche pendant le rechargement (zéro : sur l arme)
 var _mains := {}                 # orientation de chaque main par rapport à l arme (lue sur le clip de tir)
+# main au repos : les clips ne plient que deux doigts, et de travers ; ici les quatre se replient ensemble, poignet dans l axe du bras
+const REPLI := {"1": 0.62, "2": 1.05, "3": 0.85}
+var _repos_d := []               # [os, rotation au repos, axe de pliage, angle, main gauche]
+func _mesure_repos() -> void:
+	_repos_d.clear()
+	for c: String in ["Left", "Right"]:
+		var s := 1.0 if c == "Left" else -1.0
+		for f: String in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+			for k: String in ["1", "2", "3"]:
+				var b := sk.find_bone("mixamorig_%sHand%s%s" % [c, f, k])
+				if b < 0: continue
+				var axe := (sk.get_bone_global_rest(b).basis.get_rotation_quaternion().inverse() * Vector3(0, 0, -s)).normalized()
+				var a: float = REPLI[k] * {"Index": 0.86, "Middle": 1.0, "Ring": 1.08, "Pinky": 1.14, "Thumb": 0.0}[f] * float(carrure.get("poing", 1.0))
+				_repos_d.append([b, sk.get_bone_rest(b).basis.get_rotation_quaternion(), axe, a, c == "Left"])
+
+func _mains_au_repos(ouvre: float) -> void:
+	for d: Array in _repos_d: sk.set_bone_pose_rotation(d[0], (d[1] as Quaternion) * Quaternion(d[2], d[3] * (1.0 - ouvre if d[4] else 1.0)))
+	for c: String in ["LeftHand", "RightHand"]:
+		if bones[c] >= 0: sk.set_bone_pose_rotation(bones[c], sk.get_bone_rest(bones[c]).basis.get_rotation_quaternion())
+
 var _doigts := []                # doigts refermés sur l arme : [os, rotation]
 
 func _reload_u() -> float:
@@ -1170,6 +1199,7 @@ func _tenir_arme() -> void:
 	var arme := gun != null and gun.visible
 	# à l arrêt, un bras qui ne tient rien pend le long du corps
 	var deux := _reload_env()      # la main gauche aide
+	_mains_au_repos(smoothstep(0.0, 0.2, geste))
 	for c: String in ["Left", "Right"]:
 		var vide := (1.0 if seated else droit_w) * (1.0 - tient_w * (1.0 if c == "Right" else deux))
 		if vide > 0.01 and not (arme and c == "Right"):

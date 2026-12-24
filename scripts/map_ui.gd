@@ -248,7 +248,7 @@ func _contenu() -> void:
 			Ui.icone(z, "losange", p, s, mk[1] if cur else Color(mk[1], 0.75))
 			if big:
 				var w := Ui.larg(mk[2], 17)
-				# nom à droite du repère ; à gauche s il manque de place ou pour le laboratoire, que la boîte recouvre
+				# nom à droite du repère ; à gauche s il manque de place ou pour le laboratoire, que la clef recouvre
 				var dr: bool = p.x + 24 + w < R.end.x and mk[2] != "Laboratoire"
 				Ui.txt(z, p + (Vector2(18, 6) if dr else Vector2(-18 - w, 6)), mk[2], 17, mk[1], -1, false, true)
 	# joueur

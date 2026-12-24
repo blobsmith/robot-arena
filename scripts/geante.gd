@@ -107,22 +107,24 @@ static func _graines() -> void:
 		var no := FastNoiseLite.new()
 		no.seed = 40 + k
 		no.frequency = 0.55
-		no.fractal_octaves = 5
+		no.fractal_octaves = 3
+		no.fractal_gain = 0.38
 		_bruits.append(no)
 		var cr := []      # cratères : direction, largeur
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 90 + k
-		for i in 16: cr.append([Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized(), rng.randf_range(0.10, 0.42)])
+		for i in 22: cr.append([Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized(), lerpf(0.09, 0.40, pow(rng.randf(), 1.8))])
 		_crat.append(cr)
 
 # distance du centre à la surface dans la direction u (1 en moyenne)
 static func rayon(k: int, u: Vector3) -> float:
 	if _bruits.is_empty(): _graines()
 	var no := _bruits[k]
-	var r := 1.0 + no.get_noise_3dv(u * 1.6) * 0.75 - absf(no.get_noise_3dv(u * 3.4 + Vector3.ONE * 5.0)) * 0.30
+	# un gros galet : deux ou trois bosses larges, une surface à peine ondulée, des cratères en cuvette au bord arrondi
+	var r := 1.0 + no.get_noise_3dv(u * 1.05) * 0.36 + no.get_noise_3dv(u * 4.2 + Vector3.ONE * 5.0) * 0.035
 	for c: Array in _crat[k]:
 		var e: float = u.distance_to(c[0]) / float(c[1])
-		if e < 1.5: r += float(c[1]) * (0.30 * (minf(e * e, 1.0) - 1.0) + 0.10 * exp(-pow((e - 1.05) * 5.0, 2.0)))
+		if e < 1.7: r += float(c[1]) * (-0.17 * (1.0 - smoothstep(0.0, 1.0, e)) + 0.045 * exp(-pow((e - 1.05) * 3.6, 2.0)))
 	return r
 
 static func forme(k: int, seg: int) -> ArrayMesh:

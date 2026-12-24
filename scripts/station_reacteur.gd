@@ -6,7 +6,7 @@ extends StationPoste
 const RS := 28.0
 const HR := 23.0
 const CZ := 28.0            # le centre, en profondeur depuis l entrée
-const PIED := Vector3(0, 0, 8.6)      # le socle où l on pose la boîte (depuis le centre, vers l entrée)
+const PIED := Vector3(0, 0, 8.6)      # le socle où l on pose la clef (depuis le centre, vers l entrée)
 const SORTIES := [90.0, 180.0, 270.0]
 const MONTEES := [135.0, 315.0]
 var puissance := 0.0: set = _puissance
@@ -96,7 +96,7 @@ func _corps() -> void:
 		_revol("fonce", [Vector2(1.35, 0), Vector2(1.35, 0.3), Vector2(1.1, 0.5), Vector2(1.1, 2.1), Vector2(1.3, 2.3), Vector2(1.3, 2.6), Vector2(0.7, 2.9), Vector2(0, 2.9)], 28, _tr(p))
 		for y: float in [0.9, 1.4]: _revol("clair", [Vector2(1.12, y), Vector2(1.24, y + 0.06), Vector2(1.24, y + 0.26), Vector2(1.12, y + 0.32)], 28, _tr(p))
 		_tube("cable", [p + Vector3.UP * 0.2, autour(a, r - 3.0, 0.1), autour(a, r - 6.0, 0.1), autour(a, 6.0, 0.4)], 0.13, 8)
-	# le berceau de la boîte
+	# le berceau de la clef
 	var b := c + PIED
 	_revol("titane", [Vector2(0.9, 0), Vector2(0.9, 0.15), Vector2(0.5, 0.35), Vector2(0.42, 0.9), Vector2(0.8, 1.1), Vector2(0.8, 1.2), Vector2(0, 1.2)], 32, _tr(b))
 	for i in 4: _box("orange_p", Vector3(0.14, 0.5, 0.14), b + Vector3(sin(i * PI / 2 + PI / 4) * 0.7, 1.4, cos(i * PI / 2 + PI / 4) * 0.7), Vector3(0, i * PI / 2 + PI / 4, 0), 0.03)

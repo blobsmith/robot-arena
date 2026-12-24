@@ -3,9 +3,10 @@
 Battle royale de robots sur Mars, fait avec **Godot 4.7.2**.
 
 Tu choisis ton perso et la difficulté, tu sors de l'usine de robots, d'un silo, d'une capsule ou d'un hangar, puis tu dois trouver le code du coffre
-(sur le rover), ouvrir la chambre froide du laboratoire, monter dans la navette avec la boîte et décoller avant les autres robots.
-La mission continue dans la station orbitale : nettoyer le quai, relancer l'usine, traverser l'anneau, trouver le code au poste de commandement, puis redémarrer le réacteur avec la boîte.
+(sur le rover), ouvrir la chambre froide du laboratoire, prendre la clef, entrer dans le rayon de la navette et décoller avant les autres robots.
+La mission continue dans la station orbitale : nettoyer le quai, relancer l'usine, traverser l'anneau, trouver le code au poste de commandement, puis redémarrer le réacteur avec la clef.
 Mission 3 (Mission > Vol) : monter à bord d'un chasseur dans le hangar de la station, décoller, traverser les astéroïdes et repousser trois vagues de chasseurs rouges.
+Mission 4 (Mission > Base) : se poser dans l'astéroïde des robots rouges, détruire les trois relais de la mine, passer le Bastion du carrefour, vaincre Goliath (9 m), puis s'enfuir avant l'explosion.
 Attention aux drones, aux Bastions (robots tourelles à quatre pattes) et aux autres robots ! Et ne t'éloigne pas trop : l'image grésille, puis le signal se perd et ton robot s'éteint.
 
 ## Lancer le jeu

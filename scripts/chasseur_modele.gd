@@ -483,3 +483,56 @@ func _ennemi(g: String) -> void:
 			_loft("coque", an)
 			for i in 3: _bloc("lueur", (ax[2][0] as Vector3).lerp(ax[4][0], 0.10 + i * 0.26) + Vector3(-0.02, 0.27 - i * 0.045, 0), Vector3(0.07, 0.05, 0.55), Vector3(0, 0.10 + i * 0.1, 0), 0.015)
 	_mir = false
+
+# ------------------------------------------------------------ la coque solide : on ne traverse ni les réacteurs, ni les ailes, ni les canons
+static func solide() -> StaticBody3D:
+	var st := StaticBody3D.new()
+	var boite := func(c: Vector3, t: Vector3, r := Vector3.ZERO) -> void:
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = t
+		cs.shape = bx
+		cs.transform = Transform3D(Basis.from_euler(r), c)
+		st.add_child(cs)
+	var tube := func(c: Vector3, r: float, l: float) -> void:
+		var cs := CollisionShape3D.new()
+		var cy := CylinderShape3D.new()
+		cy.radius = r
+		cy.height = l
+		cs.shape = cy
+		cs.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2), c)
+		st.add_child(cs)
+	boite.call(Vector3(0, -0.2, -5.6), Vector3(1.6, 1.0, 2.9))      # nez
+	boite.call(Vector3(0, 0.05, -0.6), Vector3(2.8, 2.3, 7.4))      # fuselage
+	boite.call(Vector3(0, 1.4, -2.2), Vector3(1.5, 0.9, 3.4))       # verrière
+	boite.call(Vector3(0, 0.0, 4.4), Vector3(2.0, 1.9, 2.8))
+	for s: float in [-1.0, 1.0]:
+		boite.call(Vector3(s * 2.05, 0.15, 1.5), Vector3(2.2, 2.4, 7.0))      # nacelle
+		tube.call(Vector3(s * 1.95, 0.12, 5.9), 1.06, 2.5)      # réacteur, tuyère fermée
+		boite.call(Vector3(s * 5.15, -0.22, 1.9), Vector3(5.1, 0.42, 4.4), Vector3(0, 0, -s * 0.155))      # aile
+		tube.call(Vector3(s * 4.1, -1.38, -0.9), 0.46, 7.0)       # canon lourd
+		boite.call(Vector3(s * 4.1, -0.7, 1.4), Vector3(0.4, 0.9, 2.4))      # son pylône
+		boite.call(Vector3(s * 2.75, 1.95, 4.4), Vector3(0.35, 2.5, 3.2), Vector3(0, 0, -s * 0.46))      # dérive
+		boite.call(Vector3(s * 3.45, -0.62, 5.8), Vector3(2.1, 0.25, 2.0), Vector3(0, 0, -s * 0.43))      # plan arrière
+	return st
+
+# petit propulseur qui tient le chasseur en l air (longueur 1 : l échelle Y donne la longueur ; il part de l origine vers le bas)
+static func petit_jet() -> MeshInstance3D:
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.24
+	cy.bottom_radius = 0.10
+	cy.height = 1.0
+	cy.radial_segments = 20
+	cy.rings = 6
+	cy.cap_top = false
+	cy.cap_bottom = false
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/petit_jet.gdshader")
+	var mi := MeshInstance3D.new()
+	mi.mesh = cy
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = -0.5
+	var n := MeshInstance3D.new()
+	n.add_child(mi)
+	return n

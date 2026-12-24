@@ -29,7 +29,7 @@ func _ready() -> void:
 	add_child(layer)
 	layer.visible = false      # pendant l arrivée
 	add_child(Musique.new(player))
-	mission = MissionStation.new(player, env.env)
+	mission = _mission()
 	mission.hud_layer = layer
 	add_child(mission)
 	player.endgame = mission
@@ -37,6 +37,8 @@ func _ready() -> void:
 	endgame = mission
 	mission.fini.connect(_fin)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _mission() -> MissionStation: return MissionStation.new(player, env.env)
 
 func _au_menu() -> void:
 	Settings.rejouer = false
@@ -50,21 +52,29 @@ func _on_bot_died(by: Fighter, b) -> void:      # ici, un robot détruit ne revi
 
 func _on_player_died(by: Fighter) -> void:
 	_feed(by, player)
-	var why := " par " + by.fname if by and by != player else (" par le Bastion" if player.last_cause == "tourelle" else "")
-	ui.center_msg = ("Tombé dans le vide" if player.last_cause == "vide" else "Détruit" + why) + " — tu repars du dernier passage"
+	ui.center_msg = _cause(by) + " — tu repars du dernier passage"
 	await get_tree().create_timer(3.0, false).timeout
 	ui.center_msg = ""
 	player.velocity = Vector3.ZERO
 	player.revive(mission.reprise)
 	player.yaw = mission._reprise_yaw
+	mission.reparti()
 
-func _fin() -> void:
+func _cause(by: Fighter) -> String:
+	if player.last_cause == "vide": return "Tombé dans le vide"
+	return "Détruit" + (" par " + by.fname if by and by != player else (" par le Bastion" if player.last_cause == "tourelle" else ""))
+
+func _couche_fin() -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 30
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
 	get_tree().paused = true
 	_hide_ui(layer)
+	return layer
+
+func _fin() -> void:
+	var layer := _couche_fin()
 	var m := FinStation.new()
 	layer.add_child(m)
 	m.rejouer.connect(func() -> void:      # la mission 3 : on décolle du hangar de la station

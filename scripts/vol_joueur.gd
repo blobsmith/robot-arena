@@ -1,7 +1,8 @@
 class_name VolJoueur
 extends Vaisseau
 # Le chasseur du joueur, piloté comme dans un jeu d arcade.
-# Souris (ou stick gauche) : diriger · W / R2 : accélérer · S / L2 : freiner · A, D / L1, R1 : vrille · clic / croix : tirer
+# Clavier : souris diriger, W accélérer, S freiner, A et D vrille, clic tirer
+# Manette : stick gauche diriger, stick droit orienter le tir, R2 accélérer, L2 freiner, R1 (ou croix) tirer, L1 vrille du côté où l on tourne
 
 const CROISIERE := 115.0
 const PLEIN := 230.0
@@ -9,9 +10,11 @@ const LENT := 45.0
 const VIRE := Vector2(1.30, 1.45)      # tangage, lacet (rad/s)
 const VRILLE_S := 0.62
 const PORTEE := 900.0
+const MIRE := Vector2(0.50, 0.32)      # débattement des canons, en radians (côtés, haut et bas)
 const BALLE := 720.0                   # m/s
 
 var vise := Vector2.ZERO               # où pointe le pilote : -1 à 1, x à droite, y vers le haut
+var mire := Vector2.ZERO               # tir orienté au stick droit : écart avec le nez, -1 à 1
 var essence := 1.0                     # réserve d accélération
 var vrille := 0.0
 var _vsens := 1.0
@@ -58,15 +61,19 @@ func _commandes() -> Dictionary:
 	c.gaz = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
 	if Input.is_physical_key_pressed(KEY_W): c.gaz = 1.0
 	if Input.is_physical_key_pressed(KEY_S): c.gaz = -1.0
-	c.tir = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER): c.vrille = -1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER): c.vrille = 1.0
+	c.tir = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_A) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+	var sd := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	c.mire = sd.normalized() * pow(clampf((sd.length() - 0.12) / 0.83, 0.0, 1.0), 1.3) if Ui.manette else Vector2.ZERO
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER): c.vrille = -1.0 if vise.x < -0.1 else 1.0
+	if Input.is_physical_key_pressed(KEY_A): c.vrille = -1.0
+	if Input.is_physical_key_pressed(KEY_D): c.vrille = 1.0
 	return c
 
 func _physics_process(dt: float) -> void:
 	if not vivant or gele: return
 	var c := _commandes()
 	if auto.size() and auto.has("vise"): vise = auto.vise
+	mire = mire.lerp(c.get("mire", Vector2.ZERO), 1.0 - exp(-dt * 11.0))      # lâché, le viseur revient devant le nez
 	# ---- direction : le nez suit le viseur avec un peu de retard
 	var fr: float = clampf(-c.gaz, 0.0, 1.0)
 	var ac: float = clampf(c.gaz, 0.0, 1.0)
@@ -121,12 +128,16 @@ func _physics_process(dt: float) -> void:
 	if not c.tir: _tient = false
 	if c.tir and not _tient and _cd <= 0.0:
 		_cd = 0.25                       # les deux gros canons ensemble : moins de coups, mais chacun compte
-		var point := devant if cible else global_position + avant() * 600.0
+		var point := devant if cible else global_position + dir_tir() * 600.0
 		for i in 2: tire(point, BALLE, 11.5, 1.15)
 		Sfx.at("canon_vol", global_position, 3.0, 1.0, 40.0)
 		recul = 1.0
 		secousse = maxf(secousse, 0.20)
 		Input.start_joy_vibration(0, 0.25, 0.55, 0.10)
+
+# direction des canons : le nez, plus ce que demande le stick droit
+func dir_tir() -> Vector3:
+	return (global_basis * (Basis(Vector3.UP, -mire.x * MIRE.x) * Basis(Vector3.RIGHT, mire.y * MIRE.y)) * Vector3.FORWARD).normalized()
 
 # aide à la visée : si l endroit à viser est tout près du centre, les canons convergent dessus
 func _choisit() -> void:
@@ -137,7 +148,7 @@ func _choisit() -> void:
 		var d := global_position.distance_to(e.global_position)
 		if d > PORTEE * 1.2: continue
 		var p := point_futur(e)
-		var a := avant().angle_to(p - global_position)
+		var a := dir_tir().angle_to(p - global_position)
 		if a < mieux:
 			mieux = a
 			cible = e
@@ -186,6 +197,7 @@ func revient(t: Transform3D) -> void:
 	bouclier = bouclier_max
 	essence = 1.0
 	vise = Vector2.ZERO
+	mire = Vector2.ZERO
 	tour = Vector3.ZERO
 	vrille = 0.0
 	secousse = 0.0

@@ -59,7 +59,7 @@ func _libre(p: Vector3, r: float) -> bool:
 func _ajoute(g: RandomNumberGenerator, p: Vector3, t: float, blocs: Dictionary) -> void:
 	var c := Vector3i((p / BLOC).floor())
 	var k := posmod(c.x * 3 + c.y * 5 + c.z * 7, Geante.FORMES) if t < 55.0 else g.randi() % Geante.FORMES
-	var e := Vector3(g.randf_range(0.8, 1.35), g.randf_range(0.7, 1.0), g.randf_range(0.8, 1.2)) * t
+	var e := Vector3(g.randf_range(0.92, 1.26), g.randf_range(0.82, 1.0), g.randf_range(0.88, 1.12)) * t
 	var b := Basis.from_euler(Vector3(g.randf(), g.randf(), g.randf()) * TAU) * Basis.from_scale(e)
 	var i := pos.size()
 	pos.append(p)
@@ -85,7 +85,7 @@ func _ajoute(g: RandomNumberGenerator, p: Vector3, t: float, blocs: Dictionary) 
 func _affiche(l: Array, cle: String) -> void:
 	var milieu := Vector3.ZERO
 	for e: Array in l: milieu += (e[1] as Transform3D).origin / l.size()
-	var niveaux: Array = {"G": [[84, 0.0, 900.0], [40, 900.0, 0.0]], "M": [[36, 0.0, 1050.0], [14, 1050.0, 0.0]], "P": [[22, 0.0, 900.0], [8, 900.0, 3300.0]]}[cle[0]]
+	var niveaux: Array = {"G": [[84, 0.0, 900.0], [40, 900.0, 0.0]], "M": [[44, 0.0, 1050.0], [20, 1050.0, 0.0]], "P": [[24, 0.0, 900.0], [11, 900.0, 3300.0]]}[cle[0]]
 	var mms := []
 	for n: Array in niveaux:
 		var mm := MultiMesh.new()
@@ -171,7 +171,7 @@ func eclate(i: int) -> void:
 func _morceaux(p: Vector3, t: float) -> void:
 	Fx.explosion(p, clampf(t * 0.45, 1.5, 4.0))
 	var c := CPUParticles3D.new()
-	c.mesh = maille(randi() % Geante.FORMES, 8)
+	c.mesh = maille(randi() % Geante.FORMES, 11)
 	c.material_override = _mat
 	c.amount = 16
 	c.lifetime = 2.6

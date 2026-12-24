@@ -119,43 +119,68 @@ melange = lambda c, d, k: c + (A(d, np.float32) - c) * k[:, None]
 nom = A([p.nom for p in pieces]); est = lambda *l: np.isin(nom, l)[pi]
 osp = A([p.os for p in pieces])[pi]
 
+def griffes(g, dr):      # rayures longues dans une direction
+    d = A(dr, float) / np.linalg.norm(dr); a, f, _ = repere(d); M = np.stack([a, f, d], 1).astype(np.float32); s_p = globals()['P3']; globals()['P3'] = s_p @ M; x = bruit(100, g, (1, 1, .03)); globals()['P3'] = s_p; return x
+ray1 = griffes(8, (.6, -1, .2)); ray2 = griffes(9, (-.8, -1, -.3))
 # couleur (valeurs affichées, 0..1)
-base = A([[.355, .355, .35], [.115, .115, .12], [.34, .03, .02], [.43, .425, .415], [.50, .085, .065]], np.float32)[mt]
+base = A([[.345, .336, .316], [.110, .106, .102], [.30, .02, .015], [.42, .41, .39], [.42, .075, .058]], np.float32)[mt]
 piece_var = rng.random(len(pieces)).astype(np.float32)[pi]
 c = base * (.86 + .12 * b1 + .10 * b2 + .08 * b3 + .06 * b4 + .10 * piece_var)[:, None]
-rug = A([.46, .55, .25, .38, .5], np.float32)[mt] + (b2 - .5) * .22 + (b4 - .5) * .10; met = A([.75, .55, .0, .9, .25], np.float32)[mt]
-# bandes rouges peintes (tracées sur la planche, vue de face, en pixels depuis l'axe), bords écaillés
-X = np.abs(P3[:, 0]) * 450; Y = 1480 - P3[:, 1] * 450; peint = np.zeros(len(P3), np.float32)
-def ligne(pts, noms, sens=1):
-    global peint
-    k = np.where(est(*noms) & (N3[:, 2] * sens > -.15))[0]; dm = np.full(len(k), 99.0, np.float32); xx = X[k] + (b2[k] - .5) * 7; yy = Y[k] + (b1[k] - .5) * 9
-    for (x0, y0, w0), (x1, y1, w1) in zip(pts[:-1], pts[1:]):
-        L = (x1 - x0) ** 2 + (y1 - y0) ** 2; t = np.clip(((xx - x0) * (x1 - x0) + (yy - y0) * (y1 - y0)) / L, 0, 1); dm = np.minimum(dm, np.hypot(xx - x0 - t * (x1 - x0), yy - y0 - t * (y1 - y0)) - (w0 + (w1 - w0) * t))
-    peint[k] = np.maximum(peint[k], s_(-dm, -.6, .9))
-ligne([(226, 398, 15), (214, 430, 15), (136, 508, 16), (124, 560, 15), (122, 700, 15)], ['plastron', 'clavicule', 'ourlet'])
-ligne([(330, 300, 14), (420, 300, 15), (480, 350, 17), (520, 430, 17), (548, 520, 15)], ['epauliere', 'jupe']); ligne([(330, 300, 14), (420, 300, 15), (480, 350, 17), (520, 430, 17), (548, 520, 15)], ['epauliere', 'jupe'], -1)
-for q in (1, -1): ligne([(380, 892, 17), (540, 880, 17), (720, 866, 17)], ['manchette', 'carenage'], q)
-k = np.where(est('carenage') & (np.abs(N3[:, 0]) > .6))[0]; peint[k] = np.maximum(peint[k], s_(16 - np.abs(Y[k] - 868 + (b1[k] - .5) * 9), -1, 2))      # la bande fait le tour
-k = np.where(est('epauliere') & (N3[:, 1] > .5))[0]; peint[k] = np.maximum(peint[k], s_(17 - np.abs(X[k] - 432 + (b2[k] - .5) * 9), -1, 2))
-peint *= s_(b3 * .55 + b4 * .35 + b2 * .2, .20, .31); rouge = peint * .92 * (mt != 2)
-c = melange(c, [.55, .085, .065], rouge); met *= 1 - .75 * rouge; rug += rouge * .08
-# usure : arêtes saillantes mises à nu, éraflures ; crasse et suie dans les creux
-arete = np.exp(-sa / .0055) * s_(b3 * .5 + b2 * .5 + b4 * .25, .38, .72); gros = np.exp(-sa / .016) * s_(b2 * .4 + b3 * .5 + b4 * .3, .68, .84) * .7
-nu = np.clip(np.maximum(arete, gros), 0, 1) * A([.9, .45, 0, .8, .95], np.float32)[mt]; ecl = s_(b3 * .5 + b4 * .25 + b2 * .25 + b1 * .2, .90, .96) * (mt != 2) * .75; nu = np.maximum(nu, ecl * .8)
-c = melange(c, [.52, .51, .50], nu); met = met + (.95 - met) * nu; rug = rug + (.30 - rug) * nu
-# pointe_ = est('corne', 'pic_epaule', 'pic_dos', 'lame', 'ergot', 'griffe', 'griffe_pied', 'eperon', 'pic_epaule', 'aileron')
-crasse = np.clip(np.exp(-cr / .012) * .9 + s_(1 - oc, .35, .85) * .75 + s_(trainee, .62, .9) * .28 * (np.abs(N3[:, 1]) < .7), 0, 1) * (.55 + .7 * b2) * (mt != 2); crasse = np.clip(crasse, 0, .92)
-c = melange(c, [.045, .042, .04], crasse * .85); rug += crasse * .25; met *= 1 - .5 * crasse
-bas = s_(P3[:, 1], .75, .0) * (mt != 2) * s_(b2 * .5 + b3 * .5, .25, .8); c = melange(c, [.40, .385, .365], bas * .07); rug += bas * .1; met *= 1 - .15 * bas
-chaud = est('tuyere') * s_(b1 * .5 + trainee * .6, .35, .75); c = melange(c, [.16, .10, .08], chaud * .5)
-c *= (.52 + .48 * s_(oc, .1, .8))[:, None]
-# lumières : cœur orangé très clair, bords rouge profond
-lum = mt == 2; coeur = np.where(lum, s_(sa, .002, .017) ** 1.5, 0); hal = (mt != 2) * 0
-e = np.zeros_like(c); e[lum] = (A([.50, .008, .004]) + (A([1.0, .055, .03]) - A([.50, .008, .004])) * coeur[lum][:, None]) * (.85 + .3 * b2[lum])[:, None]; c[lum] *= .6
-masque = est('masque') & (mt == 4); e[masque] = A([.20, .008, .005])
+rug = A([.50, .55, .62, .38, .55], np.float32)[mt] + (b2 - .5) * .22 + (b4 - .5) * .10; met = A([.70, .55, .0, .92, .25], np.float32)[mt]
+X = np.abs(P3[:, 0]) * 450; Y = 1480 - P3[:, 1] * 450; Z = P3[:, 2] * 450 - 15; peint = np.zeros(len(P3), np.float32); joint = peint.copy()
+def seg(L, u, v):
+    d = np.full(len(u), 99., np.float32)
+    for (x0, y0, *_), (x1, y1, *_) in zip(L, L[1:]):
+        t = np.clip(((u - x0) * (x1 - x0) + (v - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1); d = np.minimum(d, np.hypot(u - x0 - t * (x1 - x0), v - y0 - t * (y1 - y0)))
+    return d
+def bande_(k, d, w): k = np.where(k)[0]; peint[k] = np.maximum(peint[k], s_(w - d[k] + (b2[k] - .5) * 5 + (b3[k] - .5) * 3, -.8, .8))
+def trait(k, d, w=1.7): k = np.where(k)[0]; joint[k] = np.maximum(joint[k], s_(w - np.abs(d[k]), -.5, .5))
+av = N3[:, 2] > .05
+bande_(est('plastron') & av, seg([(226, 390), (208, 438), (134, 515), (126, 560), (124, 712)], X, Y), 15)
+bande_(est('epauliere'), seg([(436, 416), (506, 288)], X, Y), 17)
+bande_(est('jupe'), seg([(566, 432), (582, 486)], X, Y), 9)
+bande_(est('carenage'), np.abs(Y - 872), 23); bande_(est('manchette'), np.zeros(len(P3)), 40)
+bande_(est('dos_main') & (N3[:, 0] > .2), np.abs(Y - 1086), 14)
+bande_(est('propulseur') & (N3[:, 2] < 0), np.hypot((X - 172) * .6, Y - 462), 6)
+# joints gravés entre les tôles, comme les traits du dessin
+pf = est('plastron') & av
+trait(pf, seg([(160, 404), (216, 452), (290, 490)], X, Y)); trait(pf & (Y < 560), seg([(0, 505), (38, 505), (58, 478)], X, Y)); trait(pf & (Y > 566), seg([(166, 540), (156, 700)], X, Y)); trait(pf & (Y > 540), seg([(262, 505), (240, 700)], X, Y))
+ep_ = est('epauliere'); trait(ep_ & (np.abs(Z - 20) < 120) & (Y < 420), X - 452 - .12 * np.abs(Z - 20)); trait(ep_ & (np.abs(Z - 20) > 118), seg([(392, 300), (470, 330), (560, 384)], X, Y))
+ca = est('casque'); trait(ca & (Z > 150), seg([(44, 160), (62, 205), (66, 240)], X, Y), 1.2); trait(ca & (X > 40), seg([(120, 236), (190, 214), (250, 236)], Z, Y), 1.2); trait(ca & (X > 40) & (Z < 170), Z - 166, 1.2)
+trait(est('collier') & (Y < 400), Y - 330 + .3 * (X - 160), 1.4); trait(est('capot'), X - 58, 1.4); trait(est('capot'), Z + 70, 1.4)
+trait(est('tole_cuisse') & av, seg([(236, 940), (238, 1010)], X, Y) , 1.0); trait(est('cuisse') & (np.abs(N3[:, 0]) > .5), Z + 20 - .4 * (Y - 960), 1.6)
+trait(est('tibia') & (np.abs(N3[:, 0]) > .5), Y - 1246 + .5 * (Z - 20), 1.6); trait(est('mollet') & (N3[:, 2] < 0), X - 256, 1.3)
+trait(est('sabot'), Y - 1440, 1.6); trait(est('sabot') & (Y < 1430), np.abs(X - 312) - 66 - .8 * (Y - 1385), 1.4); trait(est('talon') & (Y < 1440), X - 272, 1.3)
+trait(est('avant_bras'), Z - 40, 1.4); trait(est('biceps') & (Z > 40), Y - 575 - .3 * (X - 440), 1.4); trait(est('omoplate', 'flanc'), Y - 480, 1.6)
+trait(est('plaque_dos') & (N3[:, 2] < -.6), (P3[:, 0] * 450 + (Y - 388)) * .7, .8); trait(est('propulseur') & (X < 260), Y - 300, 1.5); trait(est('coque_bassin') & av, seg([(44, 1000), (40, 948), (0, 948)], X, Y), 1.4)
+peint *= s_(b3 * .55 + b4 * .35 + b2 * .2, .20, .33); rouge = peint * .86 * (mt != 2)
+# patine : nuages clairs et sombres dans l'acier
+bl = mt == 0
+c = melange(c, [.245, .238, .226], s_(b1 * .6 + b2 * .4, .48, .78) * .60 * bl); c = melange(c, [.46, .45, .425], s_(b1 * .30 + b2 * .4 + b3 * .30, .54, .74) * .42 * bl)
+c = melange(c, np.stack([.50 + .06 * b2, .105 + .02 * b3, .085 + .01 * b3], 1), rouge); met *= 1 - .75 * rouge; rug += rouge * .06
+# rouille et terre : surtout en bas, au bord des tôles, en coulures
+pied_ = s_(P3[:, 1], 1.05, .05)
+rou = np.clip(s_(b1 * .40 + b2 * .35 + b3 * .25 + .20 * pied_ + .12 * np.exp(-cr / .018) + .08 * np.exp(-sa / .02) + .14 * (trainee - .5), .68, .88) * A([.75, .5, 0, .35, .3], np.float32)[mt], 0, 1)
+c = melange(c, np.stack([.30 + .13 * b3, .195 + .07 * b3, .125 + .03 * b3], 1), rou * .62); met *= 1 - .6 * rou; rug += .22 * rou
+k_ = est('sabot', 'talon', 'crampon', 'cou_pied', 'semelle') * (mt == 0); c = melange(c, [.285, .225, .165], k_ * (.45 + .50 * b2) * .95); met *= 1 - .35 * k_; rug += .10 * k_
+# usure : arêtes à nu, éclats, rayures
+arete = np.exp(-sa / .0062) * s_(b3 * .5 + b2 * .5 + b4 * .25, .32, .64); gros = np.exp(-sa / .016) * s_(b2 * .4 + b3 * .5 + b4 * .3, .66, .82) * .75
+nu = np.clip(np.maximum(arete, gros), 0, 1) * A([1., .45, 0, .8, .95], np.float32)[mt]; ecl = s_(b3 * .34 + b4 * .30 + b2 * .36, .76, .82) * (mt != 2) * .5; nu = np.maximum(nu, ecl * .8)
+eraf = np.maximum(s_(ray1, .84, .90) * s_(b2, .45, .7), s_(ray2, .86, .91) * s_(b1, .45, .7)) * A([.8, .3, 0, .4, .6], np.float32)[mt]; nu = np.maximum(nu, eraf) * (1 - joint)
+c = melange(c, [.60, .585, .555], nu); met = met + (.95 - met) * nu; rug = rug + (.28 - rug) * nu
+crasse = np.clip(np.exp(-cr / .012) * .95 + s_(1 - oc, .35, .85) * .75 + s_(trainee, .60, .9) * .34 * (np.abs(N3[:, 1]) < .7), 0, 1) * (.55 + .7 * b2) * (mt != 2); crasse = np.clip(crasse, 0, .92)
+c = melange(c, [.05, .046, .042], crasse * .85); rug += crasse * .25; met *= 1 - .5 * crasse
+c = melange(c, [.022, .020, .020], joint * .92); met *= 1 - joint * .8; rug = np.maximum(rug, joint * .85)
+chaud = est('tuyere', 'cheminee') * s_(b1 * .5 + trainee * .6, .35, .75) * (mt == 0); c = melange(c, [.17, .11, .085], chaud * .5)
+suie = est('trou', 'cadre') * .4 * (mt != 2); c = melange(c, [.03, .03, .03], suie)
+c *= (.48 + .52 * s_(oc, .1, .8))[:, None]
+# lumières : cœur clair, bords rouge profond
+lum = mt == 2; coeur = np.where(lum, s_(sa, .001, .012) * (.75 + .25 * b2), 0)
+e = np.zeros_like(c); e[lum] = A([.36, .008, .005]) + (A([.80, .050, .032]) - A([.36, .008, .005])) * coeur[lum][:, None]; c[lum] *= .6
+k_ = lum & est('tuyere'); e[k_] *= .75; k_ = lum & est('trou'); e[k_] *= .55
 dit('peinture')
-# relief : petits coups, rayures, grain, peinture en légère surépaisseur (en mètres)
-h = b2 * .0008 + b3 * .0005 + b4 * .00028 - ecl * .0006 + peint * .0003 - s_(bruit(28, 7), .80, .93) * .0016; h *= (mt != 2)
+# relief (en mètres) : petits coups, éclats, rayures, joints en creux, peinture en légère surépaisseur
+h = b2 * .0008 + b3 * .0006 + b4 * .00030 - ecl * .0007 - eraf * .0005 + peint * .0003 + rou * (b4 - .3) * .0008 - joint * .0042 - s_(bruit(28, 7), .80, .93) * .0018; h *= (mt != 2)
 Hh = H(); Hh[M_] = h
 def etale(im, k):      # remplit le tour des îlots pour que les réductions de taille ne bavent pas
     m = M_.copy(); im = im.copy()

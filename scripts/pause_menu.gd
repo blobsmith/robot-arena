@@ -137,6 +137,7 @@ func _draw() -> void:
 			Ui.txt(self, Vector2((ax + r.end.x - 22) / 2.0, r.position.y + 39), Settings.diff_name() if i == 1 else String(Settings.QUAL_NAMES[Settings.quality]), 26, c, 0, true)
 	Ui.aides(self, Vector2(x, y + ITEMS.size() * (RH + 10.0) + 34), [["ud", "choisir"], ["lr", "régler"], ["ok", "valider"], ["back", "reprendre"]], 16)
 	# commandes
+	var aides: Array = self.aides.filter(func(e: Array) -> bool: return Ui.nom(e[0]) != "")
 	var h := 78.0 + aides.size() * 38.0
 	var p := Rect2(S.x - Ui.MARGE - 384, (S.y - h) / 2, 384, h)
 	Ui.plaque(self, p, Color(Ui.ENCRE, 0.84), 18.0)

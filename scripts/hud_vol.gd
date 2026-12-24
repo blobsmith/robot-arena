@@ -3,7 +3,7 @@ extends Control
 # Écran du chasseur : viseur, ennemis encadrés avec le point à viser devant eux, flèches vers ceux qu on ne voit pas,
 # arc rouge du côté d où viennent les tirs, bouclier, coque, vitesse et réserve d accélération.
 
-const AIDES := [["v_dir", "Diriger"], ["v_gaz", "Accélérer"], ["v_frein", "Freiner, virer plus court"], ["v_vrille", "Vrille : les tirs ricochent"], ["v_tir", "Tirer"]]
+const AIDES := [["v_dir", "Diriger"], ["v_mire", "Orienter le tir"], ["v_gaz", "Accélérer"], ["v_frein", "Freiner, virer plus court"], ["v_vrille", "Vrille : les tirs ricochent"], ["v_tir", "Tirer"]]
 
 var vol: Vol
 var t := 0.0
@@ -129,19 +129,24 @@ func _marqueur(S: Vector2, p: Vector3, col: Color, s: String, cadre: bool, taill
 
 func _viseur() -> void:
 	var j := vol.joueur
-	var q := _pt(j.global_position + j.avant() * 600.0)
+	var q := _pt(j.global_position + j.dir_tir() * 600.0)
 	var c := Vector2(q.x, q.y)
+	var qn := _pt(j.global_position + j.avant() * 600.0)
+	var nez := Vector2(qn.x, qn.y)
 	var col := Ui.ORANGE if j.cible else Ui.CLAIR
 	for i in 4:
 		var d := Vector2.RIGHT.rotated(i * PI / 2)
 		draw_line(c + d * 14.0, c + d * 25.0, Color(0, 0, 0, 0.45), 4.0, true)
 		draw_line(c + d * 14.0, c + d * 25.0, col, 2.0, true)
 	draw_circle(c, 2.4, col)
+	if nez.distance_to(c) > 30.0:      # tir orienté : le nez reste marqué, relié au viseur
+		draw_line(nez + (c - nez).normalized() * 10.0, c - (c - nez).normalized() * 28.0, Color(col, 0.28), 1.5, true)
+		draw_arc(nez, 5.0, 0, TAU, 20, Color(Ui.CLAIR, 0.7), 2.0, true)
 	# le manche : où l on demande au nez d aller
-	var v := c + Vector2(j.vise.x, -j.vise.y) * 190.0
+	var v := nez + Vector2(j.vise.x, -j.vise.y) * 190.0
 	if j.vise.length() > 0.04:
-		var dir := (v - c).normalized()
-		if v.distance_to(c) > 36.0: draw_line(c + dir * 28.0, v - dir * 9.0, Color(Ui.GLACE, 0.30), 1.5, true)
+		var dir := (v - nez).normalized()
+		if v.distance_to(nez) > 36.0: draw_line(nez + dir * 28.0, v - dir * 9.0, Color(Ui.GLACE, 0.30), 1.5, true)
 		draw_arc(v, 8.0, 0, TAU, 24, Color(Ui.GLACE, 0.9), 2.0, true)
 	if _marque > 0.0:
 		var m := 12.0 + (1.0 - _marque) * 6.0

@@ -1,22 +1,25 @@
 class_name Decollage
 extends Node3D
-# Départ de la mission 3 : le robot choisi traverse le hangar, saute dans le cockpit, la verrière se ferme, la porte s ouvre
-# et la catapulte lance le chasseur dans le vide. Ensuite le joueur a les commandes, sans coupure. ✕ ou Espace pour passer.
+# Départ de la mission 3 : le chasseur flotte au-dessus du rail, son rayon bleu emporte le robot, le chariot de catapulte vient
+# se placer dessous, le chasseur s y pose, la porte s ouvre et la catapulte lance le chasseur dans le vide. Ensuite le joueur a les commandes, sans coupure. ✕ ou Espace pour passer.
 
 signal parti      # le joueur a les commandes
 
 const T_COURSE := 0.3        # il se met à courir
 const VIT_COURSE := 5.2
-const T_SAUT := 5.1
-const D_SAUT := 1.15
-const T_COCKPIT := 6.5       # la verrière se ferme
-const T_MOTEUR := 8.9        # allumage, la porte s ouvre
-const T_POSTE := 11.9        # caméra de vol, derrière le chasseur
-const T_TIR := 13.6
+const T_RAYON := 2.9         # le rayon s allume
+const T_MONTE := 4.3         # il emporte le robot
+const D_MONTE := 2.2
+const T_POSE := 6.7          # le chariot arrive, le chasseur descend dessus
+const T_CALE := 8.8          # verrouillé sur le chariot
+const T_MOTEUR := 9.2        # allumage, la porte s ouvre
+const T_POSTE := 12.2        # caméra de vol, derrière le chasseur
+const T_TIR := 13.9
 const PASSE := 125.0         # vitesse à la sortie (m/s)
-# trajet au sol : à gauche du chasseur, en évitant l aile
-const TRAJET := [Vector2(-12.5, 27.0), Vector2(-11.0, 40.0), Vector2(-6.6, 46.0)]
-const SIEGE := Vector3(0, 0.55, -2.5)      # dans le repère du chasseur
+# trajet au sol : par la gauche, jusque sous le ventre
+const VOL_BAS := 7.4         # hauteur du chasseur pendant que le rayon travaille
+const RECUL := 13.0          # le chariot attend plus loin sur le rail
+const TRAJET := [Vector2(-12.5, 28.0), Vector2(-7.0, 37.0), Vector2(0.0, HangarVol.PLACE - 0.4)]
 
 var vol: Vol
 var hangar: HangarVol
@@ -26,8 +29,13 @@ var robot: Robot
 var _cam: Camera3D
 var _voile: MissionStation.Voile
 var _couche: CanvasLayer
-var _verriere: MeshInstance3D
-var _pilote: MeshInstance3D
+var _verriere: Node3D
+var _pilote: Node3D
+var _souffle: AudioStreamPlayer3D
+var _rayon: Rayon
+var _jets: Array[MeshInstance3D] = []
+var _haut := 1.0             # 1 : en vol au-dessus du rail, 0 : posé sur le chariot
+var _loin := 1.0             # 1 : le chariot attend plus loin
 var _sonde: ReflectionProbe
 var _sur_rail := 0.0         # mètres parcourus
 var _v := 0.0
@@ -75,10 +83,17 @@ func _ready() -> void:
 	ChasseurModele.feux(j._coque_mi, false)
 	for x in j._flammes: x.visible = false
 	j._lueur.visible = false
-	_verriere = _morceau("nous_verriere", ChasseurModele.CHARNIERE)
-	_pilote = _morceau("nous_pilote", Vector3.ZERO)
+	_verriere = _morceau("nous_verriere")
+	_pilote = _morceau("nous_pilote")
 	_pilote.visible = false
-	_verriere.rotation.x = 0.95
+	_rayon = Rayon.du_chasseur(VOL_BAS)
+	j.modele.add_child(_rayon)
+	for i in 4:      # petits jets vers le bas : ils le tiennent en l air
+		var c := ChasseurModele.petit_jet()
+		c.position = Vector3(1.9 * (1 if i % 2 else -1), -0.85, -1.2 if i < 2 else 4.0)
+		j.modele.add_child(c)
+		_jets.append(c)
+	_souffle = Sfx.attach("propulseur", j, -6.0, 22.0)
 	_place()
 	robot = Robot.new(Perso.get_def(Settings.perso))
 	add_child(robot)
@@ -109,15 +124,11 @@ func _plus_tard(s: float, f: Callable) -> void:
 	get_tree().create_timer(s, false).timeout.connect(func() -> void:
 		if not fini: f.call())
 
-func _morceau(g: String, o: Vector3) -> MeshInstance3D:
+func _morceau(g: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = ChasseurModele.maillage(g)
-	var n := MeshInstance3D.new()      # pivot
-	n.position = o
-	mi.position = -o
-	n.add_child(mi)
-	vol.joueur.modele.add_child(n)
-	return n
+	vol.joueur.modele.add_child(mi)
+	return mi
 
 # les tôles reflètent le hangar
 func _reflets() -> void:
@@ -133,8 +144,8 @@ func _reflets() -> void:
 
 func _place() -> void:
 	var j := vol.joueur
-	j.global_transform = Transform3D(hangar.global_basis, _pt(0, HangarVol.HAUT, HangarVol.PLACE + _sur_rail))
-	hangar.chariot.position = StationSalles.at(0, 0, minf(HangarVol.PLACE + _sur_rail, HangarVol.BUTEE))
+	j.global_transform = Transform3D(hangar.global_basis, _pt(0, lerpf(HangarVol.HAUT, VOL_BAS + sin(t * 1.7) * 0.07, _haut), HangarVol.PLACE + _sur_rail))
+	hangar.chariot.position = StationSalles.at(0, 0, minf(HangarVol.PLACE + _sur_rail + RECUL * _loin, HangarVol.BUTEE))
 	j.vise = Vector2.ZERO
 	j.tour = Vector3.ZERO
 
@@ -151,21 +162,19 @@ func _marche(dt: float, d: float) -> void:
 			var bouge := d > 0.0 and d < l
 			robot.spd = VIT_COURSE if bouge else 0.0
 			robot.global_position = _pt(p.x, 0, p.y)
-			var vers := (b - a) if d <= l else Vector2(6.6, -3.4)      # arrivé : il se tourne vers le cockpit
+			var vers := (b - a) if d <= l else Vector2(-0.6, 1.0)      # arrivé : il attend dans la lumière
 			robot.yaw = lerp_angle(robot.yaw, atan2(vers.x, -vers.y), 1.0 if dt <= 0.0 else 1.0 - exp(-dt * 7.0))
 			break
 		d -= l
 
-func _saute(u: float, dt: float) -> void:
-	var a := _pt(TRAJET[-1].x, 0, TRAJET[-1].y)
-	var b := vol.joueur.global_transform * SIEGE
-	var p := a.lerp(b, u) + Vector3.UP * 4.0 * 1.9 * u * (1.0 - u)
-	robot.velocity = (p - robot.global_position) / maxf(dt, 0.001)
-	robot.global_position = p
-	robot.pose_sol = false
+func _monte(u: float, dt: float) -> void:
+	u = lerpf(u * u, smoothstep(0.0, 1.0, u), 0.5)
+	robot.global_position = _rayon.porte(u, t)
+	robot.pose_sol = u <= 0.0
 	robot.air_t += dt
 	robot.spd = 0.0
-	robot.yaw = lerp_angle(robot.yaw, PI, u * 0.25)      # il finit face à l avant du chasseur
+	robot.yaw += dt * 0.6
+	robot.reduit = _rayon.fond(robot.global_position.y - _rayon.sol().y, robot.height)
 
 # ------------------------------------------------------------ déroulement
 func _process(dt: float) -> void:
@@ -181,25 +190,27 @@ func _process(dt: float) -> void:
 		return
 	var le := func(s: float) -> bool: return avant < s and t >= s
 	# ---- robot
-	if t < T_SAUT: _marche(dt, maxf(t - T_COURSE, 0.0) * VIT_COURSE)
-	elif t < T_SAUT + D_SAUT: _saute((t - T_SAUT) / D_SAUT, dt)
-	if robot and t < T_SAUT + D_SAUT + 0.1: robot.animate(dt)
-	if robot and robot.spd > 1.0 and int(avant * 2.9) != int(t * 2.9): Sfx.at("step", robot.global_position, 2.0, 0.8, 12.0)
-	if le.call(T_SAUT):
-		Sfx.at("jump", robot.global_position, 2.0, 0.85, 12.0)
-	if le.call(T_SAUT + 0.22):
-		robot.pousse_t = 0.0
-		Sfx.at("jet", robot.global_position, 2.0, 0.8, 14.0)
-	if le.call(T_SAUT + D_SAUT):
-		Sfx.at("land", robot.global_position, 4.0, 0.7, 14.0)
+	if robot:
+		if t < T_MONTE: _marche(dt, maxf(t - T_COURSE, 0.0) * VIT_COURSE)
+		else: _monte(clampf((t - T_MONTE) / D_MONTE, 0.0, 1.0), dt)
+		robot.animate(dt)
+		if robot.spd > 1.0 and int(avant * 2.9) != int(t * 2.9): Sfx.at("step", robot.global_position, 2.0, 0.8, 12.0)
+	if le.call(T_RAYON): _rayon.allumer(true)
+	if le.call(T_MONTE): Sfx.at("rayon", _rayon.sol() + Vector3.UP * 2.0, 2.0, 1.0, 16.0)
+	if le.call(T_MONTE + D_MONTE):
 		robot.queue_free()
 		robot = null
 		_pilote.visible = true
-	# ---- cockpit
-	if le.call(T_COCKPIT + 0.35):
-		Sfx.at("door", j.global_position, 4.0, 0.7, 14.0)
-		create_tween().tween_property(_verriere, "rotation:x", 0.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if le.call(T_COCKPIT + 1.45): Sfx.at("amarrage", j.global_position, 2.0, 0.9, 14.0)
+		_rayon.allumer(false)
+	# ---- le chariot vient dessous, le chasseur s y pose
+	if le.call(T_POSE - 0.4): Sfx.at("door", _pt(0, 0.5, HangarVol.PLACE + 8.0), 2.0, 0.5, 30.0)
+	_loin = 1.0 - smoothstep(T_POSE - 0.4, T_POSE + 0.8, t)
+	_haut = 1.0 - smoothstep(T_POSE + 0.5, T_CALE, t)
+	for c in _jets: c.scale = Vector3(1, randf_range(1.2, 1.6) * _haut + 0.01, 1)
+	if le.call(T_CALE):
+		Sfx.at("amarrage", j.global_position, 5.0, 0.7, 24.0)
+		j.secousse = 0.3
+		_arrete_jets()
 	# ---- moteurs et porte
 	if le.call(T_MOTEUR):
 		_entier()
@@ -248,18 +259,18 @@ func _cadre(j: VolJoueur) -> void:
 			_voile.vers(0.0, 0.25)
 		return
 	var u := 0.0
-	if t < 3.9:      # le hangar, le robot qui court
-		u = t / 3.9
+	if t < 3.4:      # le hangar, le robot qui court vers le rayon
+		u = t / 3.4
+		_cam.fov = 60.0
+		_vue(_pt(lerpf(-15.0, -14.0, u), lerpf(3.0, 2.4, u), lerpf(57.0, 54.0, u)), _pt(lerpf(-4.5, -3.0, u), 4.2, lerpf(36.0, 39.0, u)))
+	elif t < T_POSE - 0.5:      # le rayon l emporte
+		u = (t - 3.4) / (T_POSE - 3.9)
 		_cam.fov = 58.0
-		_vue(_pt(lerpf(-14.5, -15.5, u), lerpf(3.4, 2.4, u), lerpf(58.0, 54.0, u)), _pt(lerpf(-5.5, -8.0, u), 2.7, lerpf(36.0, 39.0, u)))
-	elif t < T_COCKPIT:      # il saute dans le cockpit
-		u = (t - 3.9) / (T_COCKPIT - 3.9)
-		_cam.fov = 50.0
-		_vue(_pt(lerpf(-12.4, -11.6, u), 1.5, lerpf(52.5, 51.6, u)), _pt(lerpf(-5.4, -2.4, u), lerpf(1.7, 3.7, smoothstep(0.3, 0.8, u)), 43.8))
-	elif t < T_MOTEUR:      # de près, la verrière se ferme
-		u = (t - T_COCKPIT) / (T_MOTEUR - T_COCKPIT)
-		_cam.fov = 40.0
-		_vue(j.global_transform * Vector3(lerpf(4.4, 3.6, u), 2.5, lerpf(-7.8, -8.4, u)), j.global_transform * Vector3(0, 1.45, -2.5))
+		_vue(_pt(lerpf(-8.6, -7.8, u), 1.6, lerpf(48.0, 47.0, u)), _pt(0, lerpf(3.0, 4.6, smoothstep(0.25, 0.9, u)), 40.0))
+	elif t < T_MOTEUR:      # le chariot se glisse dessous, il se pose
+		u = (t - T_POSE + 0.5) / (T_MOTEUR - T_POSE + 0.5)
+		_cam.fov = 55.0
+		_vue(_pt(lerpf(-13.0, -12.0, u), lerpf(2.6, 2.2, u), lerpf(53.0, 51.5, u)), _pt(0, lerpf(4.4, 2.8, u), 42.0))
 	else:      # les réacteurs s allument, la porte s ouvre au fond
 		u = (t - T_MOTEUR) / (T_POSTE - T_MOTEUR)
 		_cam.fov = 55.0
@@ -278,6 +289,16 @@ func _entier() -> void:      # le chasseur redevient d une seule pièce
 	_pilote.queue_free()
 	_verriere = null
 	_pilote = null
+	_haut = 0.0
+	_loin = 0.0
+	_arrete_jets()
+	_rayon.queue_free()
+
+func _arrete_jets() -> void:
+	for c in _jets: c.queue_free()
+	_jets.clear()
+	if is_instance_valid(_souffle): _souffle.queue_free()
+	_souffle = null
 
 func _allume() -> void:
 	ChasseurModele.feux(vol.joueur._coque_mi, true)

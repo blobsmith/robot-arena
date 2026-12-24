@@ -1,9 +1,9 @@
 class_name BatLabo
 extends BaseLunaire
-# Laboratoire cryogénique : c est ici qu on vient chercher la boîte.
+# Laboratoire cryogénique : c est ici qu on vient chercher la clef.
 # Dôme d observation vitré au centre, relié par des couloirs pressurisés au module de recherche (x < 0, où l on entre par la baie
 # à rampe) et au module technique (x > 0, fermé). Derrière : tour des antennes et silos de refroidissement.
-# Dedans : pupitre du code au milieu, porte de chambre froide au fond ; le bon code l ouvre et un plateau avance avec la boîte.
+# Dedans : pupitre du code au milieu, porte de chambre froide au fond ; le bon code l ouvre et un plateau avance avec la clef.
 # Trois portes (baie, sas de côté, sas du dôme) : on n y est jamais enfermé. Façade du côté +Z, sol du terrain à y = 0.
 
 const SOL := 0.5
@@ -19,8 +19,8 @@ const HD := 6.4                     # haut de la couronne
 const MEZ := 3.75                   # passerelle de la salle
 const VY := SOL + 2.1               # centre de la porte de la chambre froide
 
-var plateau: Node3D                 # porte la boîte
-var sorti := false                  # le plateau est arrivé : on peut prendre la boîte
+var plateau: Node3D                 # porte la clef
+var sorti := false                  # le plateau est arrivé : on peut prendre la clef
 var _vantaux: Array[Node3D] = []
 var _bras: Node3D
 var _froid: OmniLight3D
@@ -219,7 +219,7 @@ func _chambre() -> void:
 	_solide_ext(ca, t * _long_x(0), 9.0)
 	_bs(t, Vector3(4.6, 5.4, 3.4), Vector3(0, 1.9, 3.7))
 	for s: float in [-1.0, 1.0]: _xbox("titane", Vector3(0.6, 1.6, 2.4), t * _tr(Vector3(s * 1.5, -0.2, 3.8)), 0.1)
-	# l ouverture elle-même est toujours occupée (plateau, boîte ou vantaux)
+	# l ouverture elle-même est toujours occupée (plateau, clef ou vantaux)
 	_bs(t, Vector3(4.0, 4.2, 0.5), Vector3(0, VY, 0.45))
 
 # ---------------- équipement le long des murs, hors des passages
@@ -512,7 +512,7 @@ func _mobiles() -> void:
 			_box("danger", Vector3(0.18, 4.1, 0.06), Vector3(-s * 0.9, 0, 0.17), Vector3.ZERO, 0.01)
 			_cyl("fonce", Vector3(-s * 0.98, 0, 0.1), Vector3(-s * 0.98, 0, 0.26), 0.5, 24)
 			_box("orange", Vector3(0.6, 0.07, 0.05), Vector3(s * 0.15, 0.62, 0.17), Vector3.ZERO, 0.01), self, L + Vector3(s * 1.01, VY, -LZ - 0.32)))
-	# plateau élévateur : ciseaux, table, berceau de la boîte
+	# plateau élévateur : ciseaux, table, berceau de la clef
 	plateau = Node3D.new()
 	plateau.position = L + Vector3(0, SOL, -LZ - 1.35)
 	add_child(plateau)
@@ -566,7 +566,7 @@ func _mobiles() -> void:
 			var a := i * TAU / 3
 			_poutre("titane", p2 + Vector3(0, -0.28, 0), p2 + Vector3(sin(a) * 0.2, -0.55, cos(a) * 0.2), 0.07, 0.04, 0.06, 0.01), _bras, Vector3.ZERO)
 
-# le bon code : les vantaux s écartent, la lumière dorée sort, puis le plateau avance avec la boîte
+# le bon code : les vantaux s écartent, la lumière dorée sort, puis le plateau avance avec la clef
 func ouvre(vite := false) -> void:
 	var k := 0.01 if vite else 1.0
 	var tw := create_tween().set_parallel()

@@ -141,6 +141,7 @@ func _draw() -> void:
 	_constantes(S)
 	_armes(S)
 	_mission(S)
+	if endgame is MissionBase: _base(S, endgame)
 	if duel:
 		_allies(S)
 		if duel is Capture: _drapeaux(S, duel)
@@ -561,6 +562,32 @@ func _annonces(S: Vector2) -> void:
 		var mort := p.size() > 1
 		Ui.txt(self, Vector2(cx, S.y * 0.34), p[0], 64 if mort else 40, Ui.ROUGE if mort else Ui.CLAIR, 0, true, true)
 		if mort: Ui.txt(self, Vector2(cx, S.y * 0.34 + 36), p[1].substr(0, 1).to_upper() + p[1].substr(1), 22, Ui.CLAIR, 0, false, true)
+
+# --- base ennemie : vie du boss, compte à rebours
+var _vboss := 1.0
+func _base(S: Vector2, m: MissionBase) -> void:
+	var cx := S.x / 2
+	var b := m.boss
+	if m.etape == MissionBase.B_BOSS and b and is_instance_valid(b):
+		var r := Rect2(cx - 330, 40, 660, 58)
+		Ui.plaque(self, r)
+		var u := b.hp / b.hp_max
+		_vboss = maxf(u, lerpf(_vboss, u, 0.04))
+		var ouvert := b.etat == Boss.SURCHAUFFE
+		Ui.txt(self, r.position + Vector2(22, 24), b.fname, 24, Ui.CLAIR, -1, true)
+		Ui.txt(self, Vector2(r.end.x - 22, r.position.y + 23), "Surchauffe : tire dans le cœur !" if ouvert else ("Vise les cheminées" if b.cd_refroid.max() > 0.0 else "Vise le cœur"), 17, Ui.ORANGE if ouvert else Color(Ui.CLAIR, 0.75), 1, ouvert)
+		var q := Rect2(r.position + Vector2(22, 34), Vector2(616, 12))
+		draw_rect(q, Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(q.position, Vector2(q.size.x * _vboss, q.size.y)), Color(1, 1, 1, 0.55))
+		draw_rect(Rect2(q.position, Vector2(q.size.x * u, q.size.y)), Ui.ROUGE)
+		for k: float in [0.33, 0.66]: draw_rect(Rect2(q.position.x + q.size.x * k - 1, q.position.y, 2, q.size.y), Ui.ENCRE)
+	elif m.etape == MissionBase.B_FUITE:
+		var s := ceili(m.reste)
+		var vif := m.reste < 20.0
+		var r := Rect2(cx - 110, 34, 220, 68)
+		Ui.plaque(self, r)
+		var c := Ui.ROUGE.lerp(Color(1, 0.7, 0.62), 0.5 + 0.5 * sin(t * 9.0)) if vif else Ui.CLAIR
+		Ui.txt(self, Vector2(cx, r.position.y + 51), "%d:%02d" % [s / 60, s % 60], 52, c, 0, true)
 
 # --- action possible : bouton + texte
 func _action(S: Vector2) -> void:

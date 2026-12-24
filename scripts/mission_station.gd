@@ -1,11 +1,11 @@
 class_name MissionStation
 extends Endgame
-# Mission 2 : la station ne répond plus, les robots rouges l occupent. Le joueur y apporte la boîte pour relancer le réacteur.
-#   1. quai      : la navette est posée ; il en descend avec la boîte et nettoie le quai
+# Mission 2 : la station ne répond plus, les robots rouges l occupent. Le joueur y apporte la clef pour relancer le réacteur.
+#   1. quai      : la navette est posée ; il en descend avec la clef et nettoie le quai
 #   2. usine     : dans le noir ; trois générateurs à relancer, une vague à chaque fois, puis un Bastion
 #   3. anneau    : long couloir vitré en trois tronçons ; un Bastion garde celui du milieu
 #   4. poste     : quatre terminaux donnent chacun un chiffre du code du réacteur
-#   5. réacteur  : poser la boîte dans le berceau et tenir la salle pendant qu il redémarre
+#   5. réacteur  : poser la clef dans le berceau et tenir la salle pendant qu il redémarre
 # Les lieux sont loin les uns des autres : on passe de l un à l autre dans un sas, portes fermées.
 
 signal fini
@@ -28,10 +28,10 @@ const LUNE := [Vector3.ZERO, Vector3.ZERO, Vector3(0.80, -0.38, -0.75), Vector3(
 const SOLEIL_HAUT := [Vector3.ZERO, Vector3.ZERO, Vector3(0.35, 0.72, 0.62), Vector3(0.5, 0.75, 0.45)]      # derrière les vitres, il éclaire la face de la Lune qu on voit
 const GEANTE := [Vector3(-0.42, 0.56, -1.0), Vector3.ZERO, Vector3(-0.10, 0.27, -1.0), Vector3(-0.62, 0.22, -1.0)]      # la planète à anneau, à côté de la Lune
 const TITRES := [["", ""], ["Usine de robots", "Plus de courant. Relance les trois générateurs."], ["L’anneau", "Rejoins le poste de commandement."],
-	["Poste de commandement", "Trouve le code du réacteur sur les quatre terminaux."], ["Le réacteur", "Pose la boîte dans le berceau."]]
+	["Poste de commandement", "Trouve le code du réacteur sur les quatre terminaux."], ["Le réacteur", "Pose la clef dans le berceau."]]
 
 enum {ARRIVEE, QUAI, OUVERT, USINE, BASTION, SORTIE, ANNEAU, POSTE, CODE, REACTEUR, TENIR, FIN}
-var etape := ARRIVEE
+var etape: int = ARRIVEE
 var env: Environment
 var station: StationOrbitale
 var quai: StationSalles
@@ -269,10 +269,11 @@ func _navigue(s: StationSalles, autres: Array, zone: AABB) -> void:
 	NavigationServer3D.bake_from_source_geometry_data(nm, src)
 	r.navigation_mesh = nm
 
-# ------------------------------------------------------------ arrivée : l ascenseur le dépose sur le quai
+# ------------------------------------------------------------ arrivée : le rayon de la navette le dépose sur le quai
 func _arrivee() -> void:
-	ascenseur.bas = 0.0
-	ascenseur.lumiere(true, 0.1)
+	faisceau.sens(-1.0)
+	faisceau.allumer(true, true)
+	Sfx.at("rayon", faisceau.sol() + Vector3.UP * 3.0, 0.0, 0.94, 16.0)
 	player.frozen = true
 	player.set_physics_process(false)
 	player.yaw = PI
@@ -286,21 +287,24 @@ func _arrivee() -> void:
 	voile.lieu("Station orbitale", "Elle ne répond plus. Les robots rouges l’occupent.")
 
 func _descend(dt: float) -> void:
-	var avant := _arr_t
 	_arr_t += dt
-	if avant < 0.8 and _arr_t >= 0.8: ascenseur.va(1.0, DESCENTE - 0.8)
-	player.global_position = ascenseur.sol()
-	player.visible = player.global_position.y < Ascenseur.VENTRE - 0.6
-	player.air_t = 0.0
+	var u := clampf((_arr_t - 0.8) / (DESCENTE - 0.8), 0.0, 1.0)      # il flotte dans la lumière et se pose en douceur
+	u = 1.0 - lerpf(u, smoothstep(0.0, 1.0, u), 0.75)
+	player.global_position = faisceau.porte(u, _arr_t)
+	player.visible = player.global_position.y < Rayon.VENTRE - 0.4
+	player.porte = u > 0.0
+	player.air_t = _arr_t if player.porte else 0.0
+	player.yaw = PI + u * 1.6
 	player.spd = 0.0
 	var y := player.global_position.y
 	cam.global_position = Vector3(-4.6 + _arr_t * 0.35, 1.3 + y * 0.10, -10.5 + _arr_t * 0.3)
 	cam.look_at(Vector3(0, 1.8 + y * 0.9, 0))
 	voile.passer = true
 	if _arr_t > DESCENTE + 0.5 or (_arr_t > 0.6 and Input.is_action_just_pressed("jump")):
-		if ascenseur._tw: ascenseur._tw.kill()
-		ascenseur.bas = 1.0
-		player.global_position = ascenseur.sol() + Vector3.UP * 0.1
+		faisceau.allumer(false)
+		player.porte = false
+		player.yaw = PI
+		player.global_position = faisceau.sol() + Vector3.UP * 0.1
 		player.visible = true
 		player.set_physics_process(true)
 		player.cam.make_current()
@@ -392,8 +396,8 @@ func _process(dt: float) -> void:
 					_use = "code"
 			REACTEUR:
 				if pp.distance_to(_berceau()) < 3.6:
-					prompt = "poser la boîte"
-					_use = "boite"
+					prompt = "poser la clef"
+					_use = "clef"
 			TENIR: _tenir(dt)
 		if _ouvert():
 			var d := _porte_sortie()
@@ -411,6 +415,8 @@ func _porte_sortie() -> SlideDoor: return quai.porte_ext if ici == 0 else lieux[
 
 func _berceau() -> Vector3: return reacteur.position + StationReacteur.centre() + StationReacteur.PIED
 
+func reparti() -> void: pass      # le joueur vient de réapparaître
+
 func use() -> void:
 	match _use:
 		"sas":
@@ -422,7 +428,7 @@ func use() -> void:
 		"code":
 			_freeze(true)
 			keypad.open("Porte du réacteur")
-		"boite": _pose_boite()
+		"clef": _pose_clef()
 	prompt = ""
 
 # ------------------------------------------------------------ l anneau
@@ -488,12 +494,12 @@ func _on_code(c: String) -> void:
 	announce("Accès autorisé : passe le sas du réacteur")
 
 # ------------------------------------------------------------ le réacteur
-func _pose_boite() -> void:
+func _pose_clef() -> void:
 	etape = TENIR
 	carrier = null
 	box.visible = true
 	Sfx.at("beam_charge", _berceau() + Vector3.UP, 4.0, 0.45, 25.0)
-	announce("Le réacteur redémarre : empêche les robots d’approcher de la boîte !")
+	announce("Le réacteur redémarre : empêche les robots d’approcher de la clef !")
 
 func _tenir(dt: float) -> void:
 	var c := _berceau()
@@ -504,14 +510,14 @@ func _tenir(dt: float) -> void:
 	if _bloque:
 		if _dit_t <= 0.0:
 			_dit_t = 9.0
-			announce("Un robot est près de la boîte : le redémarrage est arrêté !")
+			announce("Un robot est près de la clef : le redémarrage est arrêté !")
 	else: tenu += dt
 	reacteur.puissance = 0.85 * tenu / TENIR_S
 	env.ambient_light_energy = lerpf(0.13, 0.28, tenu / TENIR_S)
 	if _vagues < VAGUES_REACTEUR.size() and tenu >= _vagues * 18.0 + 2.0 and ennemis.size() < 5:
 		_vagues += 1
 		_vague(VAGUES_REACTEUR[_vagues - 1])
-		for i in ennemis.size():      # le dernier sorti va droit sur la boîte
+		for i in ennemis.size():      # le dernier sorti va droit sur la clef
 			if i == ennemis.size() - 1:
 				ennemis[i].traque = null
 				ennemis[i].garde = c
@@ -671,8 +677,8 @@ func objectives() -> Array:
 			["Entrer le code au pupitre : " + code, _code_ok],
 			["Ouvrir le sas du réacteur", false]]
 	return [
-		["Poser la boîte dans le berceau du réacteur", etape > REACTEUR],
-		["Redémarrage arrêté : chasse le robot de la boîte" if _bloque else "Défendre la boîte : réacteur à %d %%" % int(100.0 * tenu / TENIR_S), etape > TENIR]]
+		["Poser la clef dans le berceau du réacteur", etape > REACTEUR],
+		["Redémarrage arrêté : chasse le robot de la clef" if _bloque else "Défendre la clef : réacteur à %d %%" % int(100.0 * tenu / TENIR_S), etape > TENIR]]
 
 func markers() -> Array: return []
 
@@ -697,5 +703,5 @@ func waypoints() -> Array:
 				if not lus[i]: w.append([_terminaux[i].p + Vector3.UP, Ui.ORANGE, "Terminal %d" % (i + 1)])
 		CODE: w.append([_pupitre_pt + Vector3.UP, Ui.ORANGE, "Pupitre"])
 		REACTEUR: w.append([_berceau() + Vector3.UP, Ui.ORANGE, "Berceau"])
-		TENIR: w.append([_berceau() + Vector3.UP * 1.5, Ui.ROUGE if _bloque else Ui.ORANGE, "Boîte"])
+		TENIR: w.append([_berceau() + Vector3.UP * 1.5, Ui.ROUGE if _bloque else Ui.ORANGE, "Clef"])
 	return w

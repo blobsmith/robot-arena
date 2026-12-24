@@ -31,9 +31,10 @@ func _initialize() -> void:
 	var ref: Skeleton3D = load("res://assets/anims/walk.fbx").instantiate().find_children("*", "Skeleton3D", true, false)[0]
 	var rr := func(n: String) -> Quaternion: return ref.get_bone_global_rest(ref.find_bone(n)).basis.get_rotation_quaternion()
 	var rp := func(n: String) -> Vector3: return ref.get_bone_global_rest(ref.find_bone(n)).origin
-	var old := {}; var par := {}; var ordre := []
+	var old := {}; var par := {}; var ordre := []; var bouts := {}
 	for b in sk.get_bone_count():
 		var n := nom(sk.get_bone_name(b))
+		if String(sk.get_bone_name(b)).ends_with("Tip"): bouts[nom(sk.get_bone_name(sk.get_bone_parent(b)))] = sk.get_bone_global_rest(b).origin; continue      # bout du doigt : direction de la dernière phalange
 		if n == "": print("os ignoré ", sk.get_bone_name(b)); continue
 		old[n] = sk.get_bone_global_rest(b).origin
 		par[n] = nom(sk.get_bone_name(sk.get_bone_parent(b))) if sk.get_bone_parent(b) >= 0 else ""
@@ -56,7 +57,11 @@ func _initialize() -> void:
 			if DIRECTION.has(c): to = DIRECTION[c]
 			elif c.begins_with("Hand") and c.ends_with("1"): to = c.trim_suffix("1") + "2"
 			elif c.begins_with("Hand") and c.ends_with("2") and c != "HandThumb2": to = c.trim_suffix("2") + "3"
-		if c in ["Foot", "ToeBase"]: d = Quaternion.IDENTITY   # la semelle reste à plat
+		if bouts.has(n) and cote != "":      # poing fermé au modelage : on redresse aussi la dernière phalange
+			var fin: String = n.left(-1) + str(int(n.right(1)) + 1)
+			var v: Vector3 = (rp.call(fin) - rp.call(n)) if ref.find_bone(fin) >= 0 else (rp.call(n) - rp.call(n.left(-1) + str(int(n.right(1)) - 1)))
+			d = Quaternion((d * (bouts[n] - old[n])).normalized(), v.normalized()) * d
+		elif c in ["UpLeg", "Leg", "Foot", "ToeBase"]: d = Quaternion.IDENTITY   # jambes en V à l envers comme sur la planche, semelle à plat
 		elif to != "":
 			to = "mixamorig_" + cote + to
 			d = Quaternion((d * (old[to] - old[n])).normalized(), (rp.call(to) - rp.call(n)).normalized()) * d
@@ -64,7 +69,7 @@ func _initialize() -> void:
 	var bb := mi.mesh.get_aabb()
 	var bas: float = pos["mixamorig_LeftFoot"].y - old["mixamorig_LeftFoot"].y   # jambes redressées : la semelle descend un peu
 	for n in pos: pos[n] -= Vector3(0, bas, 0)
-	for e in [["HeadTop_End", "Head", Vector3(0, (1480.0 - 174.0) / 450.0 - bas, 0.3)], ["LeftToe_End", "LeftToeBase", null], ["RightToe_End", "RightToeBase", null]]:
+	for e in [["HeadTop_End", "Head", Vector3(0, (1480.0 - 162.0) / 450.0 - bas, 0.5)], ["LeftToe_End", "LeftToeBase", null], ["RightToe_End", "RightToeBase", null]]:
 		var n: String = "mixamorig_" + e[0]; var p: String = "mixamorig_" + e[1]
 		ordre.append(n); par[n] = p
 		pos[n] = e[2] if e[2] != null else Vector3(pos[p].x, 0.0, bb.end.z)

@@ -256,7 +256,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			vis = false
 			if mem <= 0: target = null
-		# sans ennemi en vue : va chercher la boîte au sol ou une arme s il lui reste une place
+		# sans ennemi en vue : va chercher la clef au sol ou une arme s il lui reste une place
 		var goal := _loot_goal() if target == null and chasse <= 0.0 and _butin_t >= 0.0 and not (duel and (cap_t > 1.0 or duel.sans_butin(self))) else Vector3.INF
 		if goal != Vector3.INF:
 			_butin_t += 0.45

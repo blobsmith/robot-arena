@@ -173,7 +173,7 @@ func _ready() -> void:
 	add_child(Musique.new(player))
 	if mars: add_child(Chasse.new(player))
 	if mars: add_child(SignalPerdu.new(player, layer))
-	# fin de partie : code, boîte, fusée
+	# fin de partie : code, clef, navette
 	if mars and not args.has("noend"):
 		var eg := Endgame.new(mars, player)
 		eg.cold = cold
@@ -319,6 +319,7 @@ func _open_menu() -> void:
 	m.started.connect(func() -> void:
 		if Settings.mode == 0 and Settings.mission > 0:
 			if Settings.mission == 1: _vers_station()
+			elif Settings.mission == 3: _vers_station("res://scenes/base.tscn", "Base ennemie", "Approche de l’astéroïde")
 			else: _vers_station("res://scenes/vol.tscn", "Chasseur", "Mise en route des réacteurs")
 			return
 		_menu = null
@@ -387,7 +388,7 @@ func _au_menu() -> void:
 # point libre loin du joueur (apparition des ennemis)
 var endgame: Endgame = null
 
-# tests : --endstage=1 code connu · 2 coffre ouvert · 3 boîte sur le dos · 4 ascenseur descendu · --launch : décollage
+# tests : --endstage=1 code connu · 2 coffre ouvert · 3 clef prise · --launch : décollage
 func _endgame_tests() -> void:
 	var eg := endgame
 	var st := int(args.get("endstage", "0"))
@@ -398,14 +399,10 @@ func _endgame_tests() -> void:
 	if st >= 3:
 		eg._use = "take"
 		eg.use()
-	if st >= 4:
-		eg.hatch_open = true
-		eg.ascenseur.bas = 1.0
-		eg.ascenseur.lumiere(true)
 	if args.has("launch"):
 		eg.done = true
 		eg.start_launch()
-	if args.has("botbox"):   # test : le premier robot porte la boîte
+	if args.has("botbox"):   # test : le premier robot porte la clef
 		for n in get_tree().get_nodes_in_group("fighters"):
 			if n is Bot:
 				eg.vault_open = true

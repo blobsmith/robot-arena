@@ -6,7 +6,7 @@ const ENCRE := Color(0.035, 0.045, 0.06)      # fond des plaques
 const CLAIR := Color(0.93, 0.935, 0.915)         # texte
 const GRIS := Color(0.66, 0.69, 0.71)         # texte secondaire
 const ORANGE := Color(1.0, 0.54, 0.13)        # action, objectif, sélection
-const GLACE := Color(0.45, 0.79, 1.0)         # bouclier, boîte
+const GLACE := Color(0.45, 0.79, 1.0)         # bouclier, clef
 const VERT := Color(0.50, 0.88, 0.56)         # fait, accepté
 const ROUGE := Color(1.0, 0.29, 0.22)         # danger
 const MARGE := 36.0
@@ -76,7 +76,7 @@ const TOUCHES := {"use": ["carre", "R"], "jump": ["croix", "Espace"], "ok": ["cr
 	"bouclier": ["rond", "Q"], "fire": ["R2", "Clic"], "aim": ["L2", "Clic droit"], "next": ["R1", "E"], "prev": ["L1", "E"],
 	"map": ["Créer", "M"], "pause": ["Options", "Échap"], "sprint": ["L3", "Maj"], "crouch": ["R3", "Ctrl"], "move": ["Stick G", "WASD"],
 	"look": ["Stick D", "Souris"], "lr": ["◀ ▶", "◀ ▶"], "ud": ["▲ ▼", "▲ ▼"], "qual": ["L1 R1", "G"], "diff": ["triangle", "F"], "but": ["carre", "R"], "ligne": ["rond", "L"],
-	"v_dir": ["Stick G", "Souris"], "v_gaz": ["R2", "W"], "v_frein": ["L2", "S"], "v_vrille": ["L1 R1", "A D"], "v_tir": ["croix", "Clic"]}
+	"v_dir": ["Stick G", "Souris"], "v_gaz": ["R2", "W"], "v_frein": ["L2", "S"], "v_vrille": ["L1", "A D"], "v_tir": ["R1", "Clic"], "v_mire": ["Stick D", ""]}
 
 # touches repérées par leur place (la même main sur tous les claviers) : on affiche ce qui est écrit dessus ici
 const PLACES := {"use": [KEY_R], "next": [KEY_E], "prev": [KEY_E], "bouclier": [KEY_Q], "map": [KEY_M], "move": [KEY_W, KEY_A, KEY_S, KEY_D],
@@ -129,6 +129,7 @@ static func touche(c: CanvasItem, p: Vector2, action: String, h := 28.0, a := 1.
 
 # suite « bouton + mot » sur une ligne ; renvoie la largeur totale (dessin facultatif pour pouvoir centrer)
 static func aides(c: CanvasItem, p: Vector2, l: Array, t := 17, a := 1.0, al := -1) -> void:
+	l = l.filter(func(e: Array) -> bool: return nom(e[0]) != "")      # commande sans touche sur cet appareil
 	var h := t * 1.5
 	if al != -1:
 		var tot := 0.0

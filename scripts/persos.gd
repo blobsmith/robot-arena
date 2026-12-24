@@ -17,6 +17,7 @@ const LIST := [
 const CARRURE := {
 	"res://assets/persos/robot/robot.fbx": {"pieds": 0.215, "bras": 0.03},
 	"res://assets/persos/mrv03/mrv03.fbx": {"pieds": 0.27, "bras": 0.12},
+	"res://assets/persos/mastodonte/mastodonte.scn": {"pieds": 0.47, "bras": 0.04, "v": true, "poing": 1.25},      # v : jambes déjà écartées par le modèle
 }
 
 static func get_def(i: int) -> Dictionary:
@@ -74,7 +75,7 @@ static func tune_own(model: Node3D, kind: String, p: Array) -> void:
 					mt.albedo_color = Color(1.25, 1.25, 1.27)
 				if kind == "mastodonte":      # acier brossé : un peu plus clair et moins miroir, pour garder ses gris à l ombre
 					mt.metallic = 0.4
-					mt.albedo_color = Color(1.35, 1.34, 1.32)
+					mt.albedo_color = Color(1.05, 1.04, 1.02)
 				if nm == "miroir":
 					mt.emission_enabled = true
 					mt.emission = Color("ff8a2a")

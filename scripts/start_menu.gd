@@ -16,7 +16,7 @@ const INFO := [
 	"Plus de dégâts, robots précis, nuit glaciale et météorites",
 ]
 const MISSIONS := [["Lune", "Fais décoller la fusée"], ["Station", "Reprends la station orbitale"],
-	["Vol", "Décolle en chasseur"]]
+	["Vol", "Décolle en chasseur"], ["Base", "Détruis la base ennemie"]]
 const MODES := [["Mission", ""], ["Élimination", "4 contre 4, le premier camp au but gagne"],
 	["Drapeau", "Vole le drapeau, plante-le à la navette, tiens la zone"]]
 
@@ -318,7 +318,7 @@ func _draw() -> void:
 		if i == 0:          # quelle mission
 			for k in MISSIONS.size():
 				var bo := k == xsel
-				var b := Rect2(r.end.x - 20 - (MISSIONS.size() - k) * 86, r.position.y + 20, 80, 38)
+				var b := Rect2(r.end.x - 20 - (MISSIONS.size() - k) * 74, r.position.y + 20, 69, 38)
 				_miss.append(b)
 				Ui.plaque(self, b, Color(Ui.ORANGE if on else Ui.GRIS, 0.9 if on else 0.35) if bo else Color(1, 1, 1, 0.08), 8.0)
 				Ui.txt(self, b.get_center() + Vector2(0, 7), MISSIONS[k][0], 20, Ui.ENCRE if bo else Ui.GRIS, 0, true)

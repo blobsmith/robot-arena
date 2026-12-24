@@ -328,9 +328,23 @@ func _gagne() -> void:
 	m.vol = self
 	l.add_child(m)
 	m.rejouer.connect(func() -> void:
+		Settings.set_mission(3)      # la mission suivante : la base ennemie
 		get_tree().paused = false
-		get_tree().reload_current_scene())
+		_vers_base())
 	m.to_menu.connect(_au_menu)
+
+# le chargement fige l image quelques secondes : on l annonce
+func _vers_base() -> void:
+	var l := CanvasLayer.new()
+	l.layer = 40
+	get_tree().root.add_child(l)
+	var c := (load("res://scripts/main.gd") as GDScript).get_script_constant_map()["_Attente"].new() as Control
+	c.titre = "Base ennemie"
+	c.sous = "Approche de l’astéroïde"
+	l.add_child(c)
+	for i in 3: await get_tree().process_frame
+	get_tree().change_scene_to_file("res://scenes/base.tscn")
+	l.queue_free()
 
 func _au_menu() -> void:
 	Settings.rejouer = false
