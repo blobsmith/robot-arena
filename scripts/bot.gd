@@ -46,6 +46,7 @@ const PAUSE := 1.15
 const VIEW := 70.0
 
 var kind := "soldat"
+var bornes := 168.0     # limite du signal
 var K: Dictionary
 var max_hp := 100
 var max_sh := 0
@@ -373,8 +374,8 @@ func _physics_process(dt: float) -> void:
 				mv = d.normalized() + mv * 0.3
 				sp = K.speed * 1.1
 				if not t: yaw = lerp_angle(yaw, atan2(d.x, d.y), minf(1.0, 4.0 * dt))
-	if absf(global_position.x) > 168.0: mv.x = -signf(global_position.x)      # il ne sort pas de la zone de signal
-	if absf(global_position.z) > 168.0: mv.y = -signf(global_position.z)
+	if absf(global_position.x) > bornes: mv.x = -signf(global_position.x)      # il ne sort pas de la zone de signal
+	if absf(global_position.z) > bornes: mv.y = -signf(global_position.z)
 	mv = _debloque(dt, mv)
 	sp *= 1.0 - 0.35 * frost
 	if mv.length() > 1: mv = mv.normalized()

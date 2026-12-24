@@ -169,6 +169,31 @@ func _projo(p: Vector3, vers: Vector3, long: float, angle: float, e: float, c :=
 	add_child(l)
 	return l
 
+# rend solide tout ce qui se trouve à moins de r mètres de c (à plat) : on peut grimper sur la tour, les mâts, les couloirs
+func solidifie(c: Vector3, r: float) -> void:
+	var f := PackedVector3Array()
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null: continue
+		var g := mi.transform
+		var n := mi.get_parent() as Node3D
+		while n and n != self:
+			g = n.transform * g
+			n = n.get_parent() as Node3D
+		var v := g * mi.mesh.get_faces()
+		for i in range(0, v.size(), 3):
+			var p := v[i]
+			if absf(p.x - c.x) < r and absf(p.z - c.z) < r:
+				f.append(p)
+				f.append(v[i + 1])
+				f.append(v[i + 2])
+	var s := ConcavePolygonShape3D.new()
+	s.backface_collision = true
+	s.set_faces(f)
+	var cs := CollisionShape3D.new()
+	cs.shape = s
+	add_child(cs)
+	collision_layer = 1
+
 func _dur(_cle: String) -> void: pass      # décor de cinématique : aucune collision
 func _solide(_s: Vector3, _p: Vector3, _r := Vector3.ZERO) -> void: pass
 

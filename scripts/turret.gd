@@ -494,7 +494,13 @@ func _die(by: Fighter) -> void:
 	var fw := haut.global_basis.z
 	Pickup.spawn(get_parent(), Weapons.new_weapon("minigun", 2), global_position + Vector3(fw.x, 0, fw.z).normalized() * 3.4 + Vector3.UP)
 	destroyed.emit(by)
-	if not repare: return
+	if not repare:      # dans la station : l épave finit par sauter, elle boucherait un couloir ou une porte
+		await get_tree().create_timer(3.2, false).timeout
+		Fx.explosion(global_position + Vector3.UP * 1.2, 1.2)
+		for i in 4: Fx.debris(global_position + Vector3(randf_range(-1, 1), 1.4, randf_range(-1, 1)), Color("30343a"))
+		if fire: fire.queue_free()
+		queue_free()
+		return
 	await get_tree().create_timer(60.0, false).timeout
 	_repair()
 

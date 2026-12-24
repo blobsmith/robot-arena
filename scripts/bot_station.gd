@@ -9,12 +9,17 @@ var _but := Vector3.INF
 var _route := PackedVector3Array()
 var _route_t := 0.0
 
+func _ready() -> void:
+	bornes = INF
+	super()
+
 func allied(f: Fighter) -> bool: return f is Bot      # tous du même camp ici
 
 func _flane() -> Vector3:
 	if garde == Vector3.INF: garde = global_position
 	if traque and traque.alive: garde = traque.global_position
 	var p := garde + Vector3(randf_range(-rayon, rayon), 0, randf_range(-rayon, rayon))
+	if NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map) == 0: return global_position      # la carte n est pas encore prête
 	_but = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
 	_route_t = 0.0
 	return _but

@@ -56,6 +56,7 @@ func _on_player_died(by: Fighter) -> void:
 	ui.center_msg = ""
 	player.velocity = Vector3.ZERO
 	player.revive(mission.reprise)
+	player.yaw = mission._reprise_yaw
 
 func _fin() -> void:
 	var layer := CanvasLayer.new()

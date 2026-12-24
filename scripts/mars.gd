@@ -104,6 +104,10 @@ func _ready() -> void:
 	_terrain()
 	_lake()
 	_rocks()
+	if lune():      # la planète géante, et l anneau dont notre lune fait partie
+		var g := Geante.new()
+		add_child(g)
+		g.placer(Geante.SOL, Vector3(SOLEIL.x, look().sun_h, SOLEIL.y), -0.36, 2350.0)
 
 # ---------------- hauteur du sol (sans le maillage)
 func lake_d(x: float, z: float) -> float:

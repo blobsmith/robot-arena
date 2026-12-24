@@ -28,6 +28,51 @@ var _secours: Array[OmniLight3D] = []
 var _bras: Array[Dictionary] = []
 var _pieces: Array[Dictionary] = []
 static var _mu := {}
+var _rep := Transform3D.IDENTITY             # repère où l on construit : permet de poser une pièce de biais
+var _sortie := Transform3D.IDENTITY          # où est placé le sas de sortie (même plan que celui d entrée)
+var sortie_ext: SlideDoor
+var sortie_int: SlideDoor
+
+# tout ce qui est construit passe par ce repère : faces, collisions, lampes, portes
+func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, edge := 0.0) -> void:
+	var m := _rep.basis
+	super(st, _rep * a, _rep * b, _rep * c, m * na, m * nb, m * nc, edge)
+
+func _cylindre(c: Vector3, r: float, h: float) -> void: super(_rep * c, r, h)      # le repère ne fait que tourner autour de Y
+
+func _lumiere(p: Vector3, c: Color, portee_l: float, e := 1.5) -> void: super(_rep * p, c, portee_l, e)
+
+func _projo(p: Vector3, vers: Vector3, long: float, angle: float, e: float, c := CHAUD) -> SpotLight3D:
+	return super(_rep * p, _rep * vers, long, angle, e, c)
+
+func _bouclier(p: Vector3) -> void: ShieldStation.place(self, _rep * p)
+
+func _omni(p: Vector3, c: Color, r: float, e: float) -> OmniLight3D:
+	var o := OmniLight3D.new()
+	o.position = _rep * p
+	o.light_color = c
+	o.omni_range = r
+	o.light_energy = e
+	add_child(o)
+	return o
+
+func _sas_sortie(t: Transform3D) -> void:
+	_sortie = t
+	_rep = t
+	var d := _sas()
+	_rep = Transform3D.IDENTITY
+	sortie_ext = d[0]
+	sortie_int = d[1]
+
+# les autres lieux (station_anneau, station_poste, station_reacteur) remplacent ces deux fonctions
+func _corps() -> void:
+	if lieu == "quai": _dehors()
+	else: _hall()
+
+func _apres() -> void:
+	if lieu == "usine":
+		_mecanique()
+		_eclaire()
 
 func _init(l := "usine") -> void:
 	lieu = l
@@ -43,17 +88,16 @@ func _ready() -> void:
 		m.emission = Color("e2f0ff")
 		m.emission_energy_multiplier = 0.02
 		_mlampe.append(m)
-	_sas()
-	if lieu == "quai": _dehors()
-	else: _hall()
+	var d := _sas()
+	porte_ext = d[0]
+	porte_int = d[1]
+	_corps()
 	var g := _finish()
 	for i in g.mesh.get_surface_count():      # chaque tiers du hall a ses propres lampes
 		for j in 3:
 			if g.mesh.surface_get_material(i) == _mat("rampe%d" % j): g.set_surface_override_material(i, _mlampe[j])
 	_verre_a_part()
-	if lieu == "usine":
-		_mecanique()
-		_eclaire()
+	_apres()
 
 # ------------------------------------------------------------ matières : les tôles de la station, à l échelle d un robot
 func _mat(k: String) -> Material:
@@ -93,7 +137,7 @@ func _solide(s: Vector3, p: Vector3, rot := Vector3.ZERO) -> void:
 	var bs := BoxShape3D.new()
 	bs.size = s
 	cs.shape = bs
-	cs.transform = _tr(p, rot)
+	cs.transform = _rep * _tr(p, rot)
 	add_child(cs)
 
 static func at(x: float, y: float, z: float) -> Vector3: return Vector3(x, F + y, Z0 - z)      # z = profondeur dans le hall
@@ -108,7 +152,7 @@ func _rambarde(a: Vector3, b: Vector3) -> void:
 	_solide(Vector3(0.12, 1.15, d.length()), (a + b) / 2 + Vector3.UP * 0.57, Basis.looking_at(d.normalized(), Vector3.UP).get_euler())
 
 # ------------------------------------------------------------ le sas (commun)
-func _sas() -> void:
+func _sas() -> Array:
 	var z := SAS
 	var hw := 4.0
 	var hp := 4.5      # demi-longueur
@@ -130,11 +174,11 @@ func _sas() -> void:
 	for e: float in [hp, -hp]: _cadre(Vector3(0, F, z + e - signf(e) * 0.35), hw, 3.6, 3.6, 0.7)
 	_lumiere(Vector3(0, F + 3.8, z + 2.0), CHAUD, 9.0, 1.6)
 	_lumiere(Vector3(0, F + 3.8, z - 2.2), CHAUD, 9.0, 1.6)
-	porte_ext = _porte(Vector3(0, F, z + hp - 0.35), 3.6, 3.6)
-	porte_int = _porte(Vector3(0, F, z - hp + 0.35), 3.6, 3.6)
+	return [_porte(Vector3(0, F, z + hp - 0.35), 3.6, 3.6), _porte(Vector3(0, F, z - hp + 0.35), 3.6, 3.6)]
 
 func _porte(p: Vector3, l: float, h: float) -> SlideDoor:
-	var d := SlideDoor.make(self, p, Vector3(l, h, 0.3), h + 0.1, _mat("titane"), _mat("danger"), false, Vector3.UP)
+	var d := SlideDoor.make(self, _rep * p, Vector3(l, h, 0.3), h + 0.1, _mat("titane"), _mat("danger"), false, Vector3.UP)
+	d.basis = _rep.basis
 	d.locked = true
 	return d
 
@@ -246,7 +290,8 @@ func _hall() -> void:
 	_b("sol", Vector3(8.0, 0.6, 9.0), 0, -0.3, P + 5.4, 0.02)
 	for s: float in [-1.0, 1.0]: _b("mur", Vector3(1.0, 6.0, 9.0), s * 4.4, 3.0, P + 5.4, 0.03)
 	_b("fonce", Vector3(9.0, 0.6, 9.0), 0, 5.6, P + 5.4, 0.03)
-	_b("fonce", Vector3(9.0, 6.0, 0.6), 0, 3.0, P + 10.0, 0.03)
+	_b("fonce", Vector3(9.0, 0.7, 0.6), 0, 5.3, P + 9.9, 0.03)
+	_sas_sortie(_tr(Vector3(0, 0, Z0 - P - 9.9 + 36.5)))      # le sas qui mène à l anneau
 	for i in 3: _b("temoin", Vector3(5.0, 0.12, 0.3), 0, 5.26, P + 2.6 + i * 2.8, 0.02)
 	_lumiere(at(0, 4.2, P + 5.4), Color("dcebff"), 13.0, 4.0)
 	# sorties des robots : réduits fermés par un volet

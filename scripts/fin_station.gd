@@ -1,6 +1,6 @@
 class_name FinStation
 extends FinDuel
-# Fin de la première partie de la mission 2 : la suite arrive. Mêmes commandes que la fin d une partie à deux camps.
+# Fin de la mission 2 : la station est reprise. Mêmes commandes que la fin d une partie à deux camps.
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -14,9 +14,9 @@ func _ready() -> void:
 func _draw() -> void:
 	var c := size / 2
 	draw_rect(Rect2(Vector2.ZERO, size), Color(Ui.ENCRE, clampf(t * 3.0, 0.0, 1.0)))
-	Ui.txt(self, c + Vector2(0, -110), "Usine reprise", 104, Ui.CLAIR, 0, true)
+	Ui.txt(self, c + Vector2(0, -110), "Mission accomplie", 104, Ui.CLAIR, 0, true)
 	draw_rect(Rect2(c.x - 48, c.y - 84, 96, 5), Ui.ORANGE)
-	Ui.txt(self, c + Vector2(0, -28), "À suivre : l’anneau, le poste de commandement et le réacteur", 26, Color(Ui.CLAIR, 0.8), 0)
+	Ui.txt(self, c + Vector2(0, -28), "Le réacteur tourne, la lumière est revenue : la station est à toi", 26, Color(Ui.CLAIR, 0.8), 0)
 	_btn.clear()
 	for i in 2:
 		var r := Rect2(c.x - 320 + i * 330, c.y + 40, 310, 72)

@@ -945,6 +945,7 @@ const PLANET_R := 3000.0
 const LUNE_DIR := Vector3(-0.30, -0.10, -0.95)     # Phobos, dans la version martienne
 var _space := false
 var planet: Node3D
+var geante: Geante
 var _musique: AudioStreamPlayer
 var _nav: Array = []
 var _cache: Array = []
@@ -1002,6 +1003,11 @@ func _go_space() -> void:
 		for k: String in ["couleur", "relief", "roche", "roche_relief", "bruit"]: mm.set_shader_parameter(k, pm.get_shader_parameter(k))
 		mm.set_shader_parameter("grey", 1.0)
 		_ball(170.0, mm, SPACE_O + Vector3.UP * (PLANET_R + 700.0) + LUNE_DIR.normalized() * 7000.0, 64).scale = Vector3(1.25, 0.9, 1.0)
+	if Mars.lune():
+		geante = Geante.new()
+		add_child(geante)
+		geante.position = arrimage.position
+		geante.placer(Geante.ESPACE, _sun_dir, -0.30, 5600.0, SPACE_O - arrimage.position, PLANET_R)
 	cam.far = 40000.0
 	cam.near = 1.0
 	if _env:
